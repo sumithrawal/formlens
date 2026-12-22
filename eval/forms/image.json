@@ -1,0 +1,140 @@
+{
+  "category": "printed",
+  "fields": [
+    {
+      "label": "Proposed Insured's Name",
+      "type": "text"
+    },
+    {
+      "label": "Birth Date",
+      "type": "date"
+    },
+    {
+      "label": "Gender",
+      "type": "choice",
+      "options": [
+        "Male",
+        "Female"
+      ]
+    },
+    {
+      "label": "Passport no",
+      "type": "text"
+    },
+    {
+      "label": "Address",
+      "type": "text"
+    },
+    {
+      "label": "Phone Number",
+      "type": "text"
+    },
+    {
+      "label": "Email Address",
+      "type": "text"
+    },
+    {
+      "label": "ID Number",
+      "type": "text"
+    },
+    {
+      "label": "Social Security Number",
+      "type": "text"
+    },
+    {
+      "label": "Status",
+      "type": "choice",
+      "options": [
+        "Single",
+        "Married",
+        "Divorced",
+        "Others"
+      ]
+    },
+    {
+      "label": "Occupation",
+      "type": "text"
+    },
+    {
+      "label": "Are you a retiree?",
+      "type": "boolean"
+    },
+    {
+      "label": "Name of Beneficiary",
+      "type": "text"
+    },
+    {
+      "label": "Bank Account",
+      "type": "text"
+    },
+    {
+      "label": "Name and Address of beneficiary's bank",
+      "type": "text"
+    },
+    {
+      "label": "Employee",
+      "type": "boolean"
+    },
+    {
+      "label": "Plan Choice",
+      "type": "text"
+    },
+    {
+      "label": "Spouse",
+      "type": "boolean"
+    },
+    {
+      "label": "Plan Choice",
+      "type": "text"
+    },
+    {
+      "label": "Children",
+      "type": "boolean"
+    },
+    {
+      "label": "Plan Choice",
+      "type": "text"
+    },
+    {
+      "label": "Plan",
+      "type": "choice",
+      "options": [
+        "Plan A",
+        "Plan B"
+      ]
+    },
+    {
+      "label": "Units",
+      "type": "integer"
+    },
+    {
+      "label": "Annual Premium",
+      "type": "number"
+    },
+    {
+      "label": "Payment Mode",
+      "type": "choice",
+      "options": [
+        "Annual",
+        "Semi-Annual",
+        "Monthly PAT"
+      ]
+    },
+    {
+      "label": "Cash with Application",
+      "type": "number"
+    },
+    {
+      "label": "Planned modal premium",
+      "type": "number"
+    },
+    {
+      "label": "Signature",
+      "type": "text"
+    },
+    {
+      "label": "Date",
+      "type": "date"
+    }
+  ]
+}

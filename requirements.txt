@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+psycopg[binary]
+httpx
+python-multipart
+pillow
+pytest
+mlflow

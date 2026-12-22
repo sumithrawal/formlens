@@ -1,0 +1,17 @@
+{
+  "category": "messy_handwriting",
+  "fields": [
+    {
+      "label": "First Name",
+      "type": "text"
+    },
+    {
+      "label": "Last",
+      "type": "text"
+    },
+    {
+      "label": "Email",
+      "type": "text"
+    }
+  ]
+}
