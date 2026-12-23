@@ -1,0 +1,150 @@
+# Cost-aware extraction cascade (Phase 0: design)
+
+Status: design only. No OCR, model calls or database changes in this phase.
+Decision record: [adr/0001-extraction-cascade.md](adr/0001-extraction-cascade.md).
+Interfaces: `app/cascade/` (`Stage`, `FieldResult`, `cascade.yaml`).
+
+## 1. Where we are today
+
+- `app/preprocess.py` fixes EXIF rotation, autocontrasts, caps size at 1600 px, returns PNG.
+- `app/extractor.py` sends the whole image to one vision model (stub / OpenAI / Ollama) and asks
+  it for a **template**: field labels, types, options and a self-reported confidence.
+- `normalize_proposal` cleans the JSON; a person confirms or edits it (`POST /templates/{id}/decision`).
+- `app/validation.py` enforces types, required flags and choices in code for submitted answers.
+- `eval/` scores proposed fields against hand-written keys (label match → precision, recall, F1,
+  type accuracy) and logs runs to MLflow.
+
+**Gap this design has to close:** the current system reads a form's *structure* and the eval
+measures *field detection*. The cascade reads the *values* written on a filled form of a
+known (or newly proposed) template, so the eval answer keys need values too (Phase 1).
+
+## 2. Goal
+
+Keep field-level F1 at or above **0.95** (the accuracy floor) while minimising
+**cost per correctly extracted document**.
+
+The floor is measured on **machine-accepted** fields, the ones not sent to a person.
+If it were measured after human review, sending every field to a person would score 1.0 and
+the floor would mean nothing. Human review is paid for in the cost metric instead.
+
+## 3. Stages
+
+Each document goes through the stages in order. After every field-reading stage, a field whose
+calibrated confidence reaches the threshold is **resolved** and leaves the cascade; only the
+**unresolved** fields go on to the next, more expensive stage.
+
+| Stage | What it does | Cost | Produces |
+|---|---|---|---|
+| 0 preprocess | OpenCV: deskew, rotate/flip, grayscale, crop to the page, blur check | ~0 (CPU) | cleaned image |
+| A template memory | pgvector similarity of the image embedding to confirmed templates | ~0 (one indexed query) | the field list (and later, field regions) |
+| 1 OCR + rules | cheap OCR of the page or field regions; `validation.py`-style rules check each value | ~0 (CPU) | value + confidence per field |
+| 2 vision model | GitHub Models `openai/gpt-4o`, asked **only** for the still-unresolved fields | per call | value + confidence per field |
+| 3 human review | the existing confirm screen, showing only what is still unresolved | person's time | final value |
+
+**Stage 0, preprocess** (notes ch 35, OpenCV preprocessing). Phone photos arrive tilted,
+upside down, shadowed and with background around the page. Fixing geometry and contrast
+first is the cheapest accuracy gain available: every later stage reads a cleaner image, and a
+blur check (variance of the Laplacian) can reject an unreadable photo before any money is spent.
+
+**Stage A, template memory** (notes ch 34, two-stage retrieval and cold start). Most forms a
+clinic scans are the same few layouts. A cheap vector search ("have we confirmed a form that
+looks like this?") narrows the problem before the expensive reader runs, which is the
+retrieve-then-rerank pattern. Cold start: with no confirmed templates there is nothing to
+match, so the document falls back to today's flow (the vision model proposes a template and a
+person confirms it). Every confirmed form makes the memory better. `form_templates.image_embedding
+vector(512)` already exists for this.
+
+Stage A never produces a value. It decides *which fields to read*, so stages 1 and 2 ask
+targeted questions ("read Date of birth") instead of "read everything".
+
+**Stage 1, cheap OCR + rules.** OCR gives text and a per-word confidence. Rules then use what
+we know about the field: a `date` field must parse as a date, a `choice` must match an option,
+an `integer` must be digits. A value that fails its rule gets confidence 0 regardless of what
+OCR said. The OCR engine (Tesseract, PaddleOCR or similar) is picked in Phase 1 by measuring it.
+
+**Stage 2, vision model.** Only the unresolved fields go to `openai/gpt-4o` on GitHub Models,
+with their names, types and options in the prompt. Fewer fields means a shorter answer and
+fewer chances to be wrong. The model's JSON goes through the same rule check as stage 1.
+
+**Stage 3, human review.** Whatever is still unresolved, plus anything that failed, is shown
+on the existing confirm screen with the best guess pre-filled. A person's answer is final.
+
+## 4. Routing and calibration
+
+Routing is one rule per field: **accept if calibrated confidence ≥ threshold, else pass on.**
+The threshold lives in `app/cascade/cascade.yaml`, with optional per-field-type overrides
+(dates and numbers are worth a stricter bar than free text).
+
+**Calibration** (notes ch 33, evals; ch 12 for the precision side). A confidence is
+*calibrated* when it means what it says: of all fields given 0.9, about 90% are actually
+right. Raw scores are not like this. OCR word scores and a model's self-reported confidence
+(what `extractor.py` asks for today) are often overconfident. We calibrate each stage
+separately on labelled eval forms. We bucket the raw scores, measure the real accuracy in each
+bucket (a reliability diagram, summarised as expected calibration error), then fit a mapping
+(isotonic or Platt) from raw score to real accuracy.
+
+Once scores are calibrated, the threshold can be chosen: it is the lowest value at which
+accepted fields still keep precision high enough to meet the 0.95 F1 floor. A lower threshold
+accepts more fields early (cheaper); a higher one sends more to the next stage (more accurate,
+dearer). Calibration needs a few hundred labelled field values per stage; the current three
+eval forms are far too few, so collecting them is Phase 1 work.
+
+## 5. Metrics
+
+Reported per eval run (MLflow) and per stage. Notes ch 12 covers precision and recall, ch 33
+covers evals.
+
+- **Field precision / recall / F1**, on machine-accepted values against the answer key.
+  Precision: of the values we accepted, how many were right. Recall: of the values on the
+  form, how many we accepted correctly. F1 is the balance of the two.
+- **Cost per document** (INR): model calls + human review time, at the rates in config.
+- **Cost per correctly extracted document**: total cost ÷ documents whose final values are
+  all correct. This is the number we minimise; it punishes both cheap-but-wrong and
+  right-but-expensive.
+- **% of fields resolved at each stage** (1, 2, 3), plus the stage A template hit rate.
+- **Latency per stage** (p50 and p95, ms).
+
+## 6. Failure modes
+
+- **Rate limits (HTTP 429)** from GitHub Models: retry with exponential backoff and jitter,
+  honouring `Retry-After`, up to a small cap (retries and total wait). After that, the fields
+  go to human review instead of failing the document. Every retry is recorded as an attempt.
+- **Bad JSON from the model**: try to parse; keep any fields that are valid and rule-checked.
+  Retry once with a stricter reminder. Anything still missing or invalid gets confidence 0 and
+  goes to human review. A model error never blocks the document.
+- **Unreadable images**: undecodable files are rejected as today (`BadImage`, HTTP 400). A
+  stage 0 blur or empty-page check asks for a new photo before any model spend. A page that
+  passes but yields nothing readable sends all fields to human review.
+
+## 7. Data to persist (audit trail)
+
+Described in prose only; the schema comes in Phase 1.
+
+- **One extraction run per scanned document**: which template it matched (and how similar),
+  the stored image, start and finish time, total cost, and the final outcome.
+- **One attempt row per field per stage**, append-only, never updated: the run, the field,
+  the stage, the raw and normalised value, the raw and calibrated confidence, cost in INR,
+  model and model version, prompt version, latency, any error (rate limit, bad JSON) and a
+  timestamp. This is what `FieldResult` carries.
+- **The final value per field**: which attempt was accepted, or the person's value if it
+  went to review, so eval can compare what each stage said with what was true.
+
+This lets us answer "why does this record say X?", recompute metrics for a new threshold
+offline, and fit calibration from real traffic.
+
+## 8. Out of scope for now
+
+Job queues and background workers, multi-tenant support, and a UI redesign. Phase 0 also
+adds no OCR, no model calls and no database changes.
+
+## 9. Next phases
+
+1. Value answer keys for the eval forms (and many more forms), the audit-trail schema, and
+   a calibration harness.
+2. Stage 0 OpenCV preprocessing, measured against today's `preprocess.py`.
+3. Stage 1 OCR + rules; calibrate; pick the first threshold.
+4. Stage 2 GitHub Models call for unresolved fields, with retry and JSON handling.
+5. Stage A template memory with pgvector (needs embeddings and, ideally, stored field regions).
+
+Open questions: which OCR engine; whether confirmed templates should store field regions
+(bounding boxes) so stages 1 and 2 can read crops; human review cost per field in INR.

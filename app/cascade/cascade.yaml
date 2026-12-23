@@ -1,0 +1,19 @@
+# Extraction cascade settings. See docs/DESIGN.md.
+# Confidences compared against these thresholds must be calibrated (DESIGN.md section 4).
+
+accuracy_floor_f1: 0.95   # target for machine-accepted fields; checked by eval, not at runtime
+
+threshold: 0.90           # default: accept a field when calibrated confidence >= this
+
+field_type_thresholds:    # optional stricter (or looser) bars by field type
+  date: 0.95
+  number: 0.95
+  integer: 0.95
+
+# Order the stages run in. preprocess must be first and human_review last.
+stages:
+  - preprocess
+  - template_memory
+  - ocr_rules
+  - vision
+  - human_review
