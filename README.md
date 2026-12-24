@@ -8,12 +8,14 @@ a guarded analyst agent, MLflow evaluation, voice entry and a chatbot.
 ## Run it
 
 ```bash
-docker compose up -d                 # Postgres 16 + pgvector, schema auto-applied
+docker compose up -d                 # Postgres 16 + pgvector
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
+python -m scripts.migrate            # create or update the tables (db/migrations/)
 uvicorn app.main:app --reload        # http://localhost:8000/docs
-pytest -q                            # 18 tests, 3 of them hit the real database
+pytest -q                            # DB tests skip if Postgres is not running
+python -m scripts.load_funsd         # optional: FUNSD benchmark forms + answer key (data/funsd/, not in git)
 ```
 
 `EXTRACTOR=stub` returns a fixed sample form, so everything works with no key or GPU.
@@ -37,9 +39,9 @@ To read real forms set `EXTRACTOR=openai` and put your key in `.env`
 | 2 Clean image | `app/preprocess.py` |
 | 3 Read fields | `app/extractor.py` |
 | 4 Review template | `POST /templates/{id}/decision` in `app/main.py` |
-| 5 Save template | `form_templates` in `db/schema.sql` |
+| 5 Save template | `form_templates` in `db/migrations/001_initial.sql` |
 | 6 Entry API | `app/validation.py` + `POST /forms/{id}/submissions` |
-| 7 Store entries | `submissions` in `db/schema.sql` |
+| 7 Store entries | `submissions` in `db/migrations/001_initial.sql` |
 
 ## Lesson 1: your first SQL (do this in psql)
 

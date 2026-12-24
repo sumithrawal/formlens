@@ -14,4 +14,9 @@ Cost-aware extraction cascade (branch `cascade`): read the design before changin
 - Interfaces: `app/cascade/` (`Stage`, `FieldResult`, `load_config`); settings: `app/cascade/cascade.yaml`
 - Accuracy floor: field F1 ≥ 0.95 on machine-accepted fields. Thresholds only mean something
   on calibrated confidences.
-- Phase 0 is design only: no OCR, model calls or DB changes until Phase 1.
+- Database: plain-SQL migrations in `db/migrations/`, applied by `python -m scripts.migrate`.
+  Never edit an applied migration; add `NNN_name.sql`. Cascade tables: `documents`,
+  `extraction_attempts` (append-only audit trail), `gold_values`, view `final_fields`.
+- Benchmark: `python -m scripts.load_funsd` loads FUNSD (train/test split kept) into
+  `documents` + `gold_values`. Queries to learn from: `docs/sql-cheatsheet.md`.
+- Not built yet: OCR, model calls, the cascade runner.

@@ -6,7 +6,7 @@ from app.cascade import FieldResult, Stage, load_config
 
 
 def fr(**kw):
-    base = {"field": "age", "value": "34", "confidence": 0.9, "cost_inr": 0.0, "stage": "ocr_rules"}
+    base = {"field": "age", "value": "34", "confidence": 0.9, "cost_inr": 0.0, "stage": "ocr"}
     return FieldResult(**{**base, **kw})
 
 
@@ -49,7 +49,7 @@ def test_is_resolved():
 
 def test_stage_protocol_shape():
     class Dummy:
-        name = "ocr_rules"
+        name = "ocr"
 
         def run(self, image_png, fields):
             return [fr(field=f["name"]) for f in fields]
@@ -60,7 +60,7 @@ def test_stage_protocol_shape():
 # ---------- config ----------
 def test_shipped_config_loads():
     cfg = load_config()
-    assert cfg.stages[0] == "preprocess" and cfg.stages[-1] == "human_review"
+    assert cfg.stages[0] == "preprocess" and cfg.stages[-1] == "human"
     assert 0 < cfg.threshold <= 1
     assert cfg.accuracy_floor_f1 == 0.95
 
@@ -68,7 +68,7 @@ def test_shipped_config_loads():
 def test_threshold_for_uses_override_then_default(tmp_path):
     p = tmp_path / "c.yaml"
     p.write_text("threshold: 0.8\nfield_type_thresholds: {date: 0.97}\n"
-                 "stages: [preprocess, ocr_rules, human_review]\n")
+                 "stages: [preprocess, ocr, human]\n")
     cfg = load_config(p)
     assert cfg.threshold_for("date") == 0.97
     assert cfg.threshold_for("text") == 0.8
@@ -77,13 +77,13 @@ def test_threshold_for_uses_override_then_default(tmp_path):
 @pytest.mark.parametrize(
     "body, msg",
     [
-        ("threshold: 1.5\nstages: [preprocess, human_review]", "threshold"),
-        ("threshold: yes\nstages: [preprocess, human_review]", "threshold"),
+        ("threshold: 1.5\nstages: [preprocess, human]", "threshold"),
+        ("threshold: yes\nstages: [preprocess, human]", "threshold"),
         ("threshold: 0.9\nstages: []", "non-empty"),
-        ("threshold: 0.9\nstages: [preprocess, magic, human_review]", "unknown stages"),
-        ("threshold: 0.9\nstages: [preprocess, vision, vision, human_review]", "repeat"),
-        ("threshold: 0.9\nstages: [preprocess, human_review, vision]", "end with human_review"),
-        ("threshold: 0.9\nfield_type_thresholds: {photo: 0.9}\nstages: [preprocess, human_review]",
+        ("threshold: 0.9\nstages: [preprocess, magic, human]", "unknown stages"),
+        ("threshold: 0.9\nstages: [preprocess, vision, vision, human]", "repeat"),
+        ("threshold: 0.9\nstages: [preprocess, human, vision]", "end with human"),
+        ("threshold: 0.9\nfield_type_thresholds: {photo: 0.9}\nstages: [preprocess, human]",
          "unknown field type"),
     ],
 )

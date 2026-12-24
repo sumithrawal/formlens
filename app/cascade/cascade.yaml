@@ -10,10 +10,10 @@ field_type_thresholds:    # optional stricter (or looser) bars by field type
   number: 0.95
   integer: 0.95
 
-# Order the stages run in. preprocess must be first and human_review last.
+# Order the stages run in. preprocess must be first and human last.
 stages:
   - preprocess
   - template_memory
-  - ocr_rules
+  - ocr
   - vision
-  - human_review
+  - human

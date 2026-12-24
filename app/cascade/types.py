@@ -18,7 +18,7 @@ class FieldResult:
     value: Any                     # None when the stage could not read it
     confidence: float              # calibrated, 0..1
     cost_inr: float                # what this attempt cost
-    stage: str                     # e.g. "ocr_rules", "vision"
+    stage: str                     # e.g. "ocr", "vision"
     model: str | None = None       # model and version, e.g. "openai/gpt-4o"; None for rules/human
     error: str | None = None       # e.g. "rate_limited", "bad_json"
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
@@ -40,7 +40,7 @@ class FieldResult:
 
 @runtime_checkable
 class Stage(Protocol):
-    """A field-reading stage (ocr_rules, vision, human_review).
+    """A field-reading stage (ocr, vision, human).
 
     Receives the cleaned image and only the fields still unresolved (template field
     definitions: name, label, type, options). Returns one FieldResult per field it was given,

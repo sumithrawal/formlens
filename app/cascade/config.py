@@ -10,7 +10,7 @@ import yaml
 from app.validation import FIELD_TYPES
 
 DEFAULT_PATH = Path(__file__).with_name("cascade.yaml")
-KNOWN_STAGES = {"preprocess", "template_memory", "ocr_rules", "vision", "human_review"}
+KNOWN_STAGES = {"preprocess", "template_memory", "ocr", "vision", "human"}
 
 
 @dataclass(frozen=True)
@@ -55,8 +55,8 @@ def load_config(path: str | Path = DEFAULT_PATH) -> CascadeConfig:
         raise ValueError(f"unknown stages: {unknown}; known: {sorted(KNOWN_STAGES)}")
     if len(set(stages)) != len(stages):
         raise ValueError("stages must not repeat")
-    if stages[0] != "preprocess" or stages[-1] != "human_review":
-        raise ValueError("stages must start with preprocess and end with human_review")
+    if stages[0] != "preprocess" or stages[-1] != "human":
+        raise ValueError("stages must start with preprocess and end with human")
 
     return CascadeConfig(
         threshold=threshold,

@@ -118,7 +118,9 @@ covers evals.
 
 ## 7. Data to persist (audit trail)
 
-Described in prose only; the schema comes in Phase 1.
+Implemented in `db/migrations/002_cascade_tables.sql` (Phase 1); example queries in
+[sql-cheatsheet.md](sql-cheatsheet.md). Stage names in the database and in `cascade.yaml` are
+`ocr`, `vision`, `human`.
 
 - **One extraction run per scanned document**: which template it matched (and how similar),
   the stored image, start and finish time, total cost, and the final outcome.
