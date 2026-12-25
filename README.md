@@ -21,6 +21,7 @@ python -m scripts.fit_ocr_calibration   # learn OCR calibration from FUNSD train
 python -m scripts.run_ocr_eval          # OCR on FUNSD test: threshold table, chart, MLflow
 python -m scripts.run_cascade_eval --plan   # Stage 2 models: which have keys, calls still needed
 python -m scripts.run_cascade_eval          # full cascade per model (needs OPENAI_API_KEY / META_API_KEY in .env)
+python -m scripts.run_template_eval         # Stage A: FUNSD template memory, image vs text embedding (downloads ~700 MB of models once)
 ```
 
 `EXTRACTOR=stub` returns a fixed sample form, so everything works with no key or GPU.

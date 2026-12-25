@@ -179,7 +179,7 @@ def test_no_winner_when_no_model_validates():
 
 def test_shipped_train_split():
     v = load_vision_config()
-    assert (v.calibration_forms, v.validation_forms) == (30, 10)
+    assert (v.calibration_forms, v.validation_forms) == (60, 40)
 
 
 # ---------- .env ----------

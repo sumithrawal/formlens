@@ -30,4 +30,8 @@ Cost-aware extraction cascade (branch `cascade`): read the design before changin
   Stage 2 threshold and model are chosen on validation train forms (60 calibration + 40
   validation); the test split is report-only. `--plan` never calls a model.
 - Tests never call the network: `httpx.MockTransport` + `tests/fixtures/vision/` (synthetic).
-- Not built yet: Stage A (template memory), a production (non-eval) cascade runner.
+- Stage A `app/cascade/template_memory.py` (migration 003: `image_embedding` 512 CLIP,
+  `text_embedding` 384 MiniLM, HNSW cosine; embeddings only on confirmed templates, enforced by
+  CHECK). Eval: `python -m scripts.run_template_eval` (zones picked on leave-one-out train).
+  Not wired into `cascade.py` yet.
+- Not built yet: a production (non-eval) cascade runner.

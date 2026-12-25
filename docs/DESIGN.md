@@ -198,5 +198,38 @@ First live run (2026-12-25, meta/muse-ember-1.1 only, 147 calls, ~₹26 notional
   hidden reasoning, billed as output. That made muse-spark-1.3 project to ~₹325, over the
   ₹200 budget, so it was not run.
 
+### Phase 4 (Stage A template memory): result, 2026-12-25
+
+Built: migration 003 (`text_embedding vector(384)`, `dataset`, HNSW cosine indexes on both
+embeddings, CHECK that only confirmed templates carry embeddings), `app/cascade/template_memory.py`
+(CLIP ViT-B/32 image and all-MiniLM-L6-v2 text embeddings on CPU; `lookup` returns the top 3
+confirmed templates by `<=>` and a zone), `scripts/run_template_eval.py`.
+
+Method:
+- Memory: the 149 FUNSD train forms, each a confirmed template from its gold labels (all
+  "question" entities). A template's text embedding is its labels; a query page's text embedding
+  is its OCR words, because a new page has no known labels.
+- Ground truth: two forms are the same template if their label sets have Jaccard >= 0.8.
+- Validation: leave-one-out over train (each train form queries the memory without itself).
+  reuse = largest best-match distance keeping reuse precision >= 0.95; partial = largest
+  distance with a true match in the top 3 for >= 50% of queries. Test: 50 test forms vs the
+  full train memory at those fixed thresholds.
+
+Result (`reports/template_memory_results.csv`, `template_memory_distances.png`):
+- FUNSD has very few repeated layouts: only 17 of 149 train forms and 3 of 50 test forms have
+  any true match (the median test form's best label overlap is Jaccard 0.22). So Stage A has
+  little to find here; the numbers on 3 test forms are anecdotes, not rates.
+- Image won on validation (MRR 0.72 vs 0.57; hit@3 0.76 vs 0.71). On test: hit@3 3/3,
+  MRR 0.78 for image; 0/3 and 0.14 for text (OCR'd page words vs a clean label list match badly).
+- No reuse threshold qualifies for either embedding (the very closest validation pairs include
+  wrong matches), so reuse is off: 0% reuse, image 10% partial / 90% cold on test, text 100% cold.
+  Notional saving is therefore ₹0 (assumption: ₹0.14 per avoided Stage 2 call, ember's average).
+- EXPLAIN ANALYZE (`reports/template_lookup_explain.txt`): at 149 rows the planner chooses
+  Seq Scan + top-N heapsort for both embeddings (estimated cost ~51 vs ~162-210 for the HNSW
+  scan); forcing the index works and both run in well under 1 ms. Statistics matter: before
+  ANALYZE, the planner thought the embedding columns were empty or knew nothing about them.
+- Next: needs a dataset with repeated templates (real clinic scans) before reuse can be turned
+  on; field regions per template would let stages 1/2 read crops.
+
 Open questions: which OCR engine; whether confirmed templates should store field regions
 (bounding boxes) so stages 1 and 2 can read crops; human review cost per field in INR.

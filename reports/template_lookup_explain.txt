@@ -1,0 +1,63 @@
+EXPLAIN ANALYZE of the Stage A lookup (form_templates has 205 rows; FUNSD memory 149 confirmed templates).
+
+== image: lookup query
+SELECT id, name, image_embedding <=> %(q)s::vector AS distance FROM form_templates WHERE status = 'confirmed' AND image_embedding IS NOT NULL ORDER BY image_embedding <=> %(q)s::vector LIMIT %(k)s
+
+-- plan the planner chose:
+Limit  (cost=66.55..66.56 rows=3 width=40) (actual time=0.422..0.423 rows=3 loops=1)
+  Buffers: shared hit=509
+  ->  Sort  (cost=66.55..66.87 rows=129 width=40) (actual time=0.420..0.421 rows=3 loops=1)
+        Sort Key: ((image_embedding <=> '[512 numbers]'::vector))
+        Sort Method: top-N heapsort  Memory: 25kB
+        Buffers: shared hit=509
+        ->  Seq Scan on form_templates  (cost=0.00..64.89 rows=129 width=40) (actual time=0.010..0.389 rows=149 loops=1)
+              Filter: ((image_embedding IS NOT NULL) AND (status = 'confirmed'::text))
+              Rows Removed by Filter: 56
+              Buffers: shared hit=509
+Planning:
+  Buffers: shared hit=28
+Planning Time: 0.120 ms
+Execution Time: 0.433 ms
+
+-- same query with SET enable_seqscan = off (shows the HNSW index can serve it):
+Limit  (cost=205.54..211.37 rows=3 width=40) (actual time=0.164..0.173 rows=3 loops=1)
+  Buffers: shared hit=194
+  ->  Index Scan using form_templates_image_embedding_hnsw on form_templates  (cost=205.54..456.42 rows=129 width=40) (actual time=0.164..0.172 rows=3 loops=1)
+        Order By: (image_embedding <=> '[512 numbers]'::vector)
+        Filter: ((image_embedding IS NOT NULL) AND (status = 'confirmed'::text))
+        Buffers: shared hit=194
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.067 ms
+Execution Time: 0.184 ms
+
+== text: lookup query
+SELECT id, name, text_embedding <=> %(q)s::vector AS distance FROM form_templates WHERE status = 'confirmed' AND text_embedding IS NOT NULL ORDER BY text_embedding <=> %(q)s::vector LIMIT %(k)s
+
+-- plan the planner chose:
+Limit  (cost=66.55..66.56 rows=3 width=40) (actual time=0.314..0.315 rows=3 loops=1)
+  Buffers: shared hit=464
+  ->  Sort  (cost=66.55..66.87 rows=129 width=40) (actual time=0.313..0.314 rows=3 loops=1)
+        Sort Key: ((text_embedding <=> '[384 numbers]'::vector))
+        Sort Method: top-N heapsort  Memory: 25kB
+        Buffers: shared hit=464
+        ->  Seq Scan on form_templates  (cost=0.00..64.89 rows=129 width=40) (actual time=0.010..0.286 rows=149 loops=1)
+              Filter: ((text_embedding IS NOT NULL) AND (status = 'confirmed'::text))
+              Rows Removed by Filter: 56
+              Buffers: shared hit=464
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.071 ms
+Execution Time: 0.324 ms
+
+-- same query with SET enable_seqscan = off (shows the HNSW index can serve it):
+Limit  (cost=157.54..163.37 rows=3 width=40) (actual time=0.157..0.164 rows=3 loops=1)
+  Buffers: shared hit=208
+  ->  Index Scan using form_templates_text_embedding_hnsw on form_templates  (cost=157.54..408.42 rows=129 width=40) (actual time=0.156..0.163 rows=3 loops=1)
+        Order By: (text_embedding <=> '[384 numbers]'::vector)
+        Filter: ((text_embedding IS NOT NULL) AND (status = 'confirmed'::text))
+        Buffers: shared hit=208
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.045 ms
+Execution Time: 0.174 ms
