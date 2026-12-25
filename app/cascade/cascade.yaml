@@ -26,7 +26,7 @@ stages:
 # Stage 2: vision models (any OpenAI-compatible chat-completions API). Checked 2026-12-25.
 vision:
   usd_inr: 92.31                    # US Federal Reserve H.10 release, rate for 2026-12-18
-  human_review_inr_per_field: 5.0   # PLACEHOLDER: set your real cost of a person checking one field
+  human_review_inr_per_field: 0.83  # assumption: ₹300/hour reviewer, ~10 s per field
   calibration_forms: 60             # FUNSD train forms used to fit each model's confidence calibration
   validation_forms: 40              # the NEXT train forms: Stage 2 threshold is picked here, never on test
   max_retries: 4                    # 429/5xx retries, waits 2, 4, 8, 16 s (+ jitter)
