@@ -4,9 +4,11 @@
     python -m scripts.run_cascade_eval                 # every enabled model whose API key is in .env
     python -m scripts.run_cascade_eval --models openai/gpt-4o-mini
 
-Per model: calibrate its confidence on the first N FUNSD train forms, run the 50 test forms,
-sweep the Stage 2 threshold, keep the cheapest threshold whose machine-accepted accuracy is
-at or above the floor, then pick the model with the lowest cost per correct document.
+Per model: calibrate its confidence on the first N FUNSD train forms, pick the Stage 2 threshold
+on the next M train forms (validation: the cheapest one whose machine-accepted accuracy is at or
+above the floor), then report the 50 test forms at that fixed threshold. Test numbers never choose
+the threshold or the model: among models with a validation threshold, the lowest validation cost per
+correct document wins.
 Responses are cached in data/cache/: a stopped run resumes for free where it left off.
 """
 from __future__ import annotations
@@ -86,7 +88,7 @@ def ocr_all(docs: list[Doc], ocr: OcrStage, blur: float) -> None:
 @dataclass
 class ModelRun:
     spec: ModelSpec
-    calib: list[DocumentRun] = field(default_factory=list)
+    calib: list[DocumentRun] = field(default_factory=list)   # calibration then validation forms
     test: list[DocumentRun] = field(default_factory=list)
     stopped: str | None = None
     remaining_calls: int = 0
@@ -169,10 +171,26 @@ def choose_threshold(rows: list[dict], floor: float) -> dict | None:
     return min(ok, key=lambda r: (r["total_inr_per_doc"], r["stage2_threshold"])) if ok else None
 
 
+def pick_on_validation(val_rows: list[dict], test_rows: list[dict],
+                       floor: float) -> tuple[dict | None, dict | None]:
+    """Threshold from validation only; also return the test row at that threshold."""
+    val = choose_threshold(val_rows, floor)
+    if val is None:
+        return None, None
+    return val, next(r for r in test_rows if r["stage2_threshold"] == val["stage2_threshold"])
+
+
 def choose_model(chosen: dict[str, dict | None]) -> str | None:
-    """Academy method: drop models under the floor; lowest cost per correct document wins."""
+    """Lowest cost per correct document; models without a row (no validation threshold) are dropped."""
     ok = {m: r for m, r in chosen.items() if r and r["inr_per_correct_doc"] is not None}
     return min(ok, key=lambda m: ok[m]["inr_per_correct_doc"]) if ok else None
+
+
+def pick_models(rows_by_model: dict[str, tuple[list[dict], list[dict]]],
+                floor: float) -> tuple[dict[str, tuple[dict | None, dict | None]], str | None]:
+    """{model: (val_rows, test_rows)} -> ({model: (val_row, test_row)}, winner). Validation decides both."""
+    picks = {m: pick_on_validation(val, test, floor) for m, (val, test) in rows_by_model.items()}
+    return picks, choose_model({m: val for m, (val, _) in picks.items()})
 
 
 def plot(rows: list[dict], chosen: dict[str, dict | None], floor: float, path: Path) -> None:
@@ -183,18 +201,18 @@ def plot(rows: list[dict], chosen: dict[str, dict | None], floor: float, path: P
     fig, ax = plt.subplots(figsize=(7.5, 4.5))
     by_model: dict[str, list[dict]] = defaultdict(list)
     for r in rows:
-        if r["accepted_accuracy"] is not None and r["inr_per_correct_doc"] is not None:
+        if r.get("split", "test") == "test" and r["accepted_accuracy"] is not None and r["inr_per_correct_doc"] is not None:
             by_model[r["model"]].append(r)
     for model, rs in by_model.items():
         line, = ax.plot([r["inr_per_correct_doc"] for r in rs], [r["accepted_accuracy"] for r in rs],
                         marker="o", markersize=4, label=model)
-        if (c := chosen.get(model)):
+        if (c := chosen.get(model)) and any(c is r for r in rs):     # rs: only plottable rows
             ax.plot(c["inr_per_correct_doc"], c["accepted_accuracy"], marker="*", markersize=14,
                     color=line.get_color(), markeredgecolor="black")
     ax.axhline(floor, color="grey", linestyle="--", linewidth=1, label=f"accuracy floor {floor}")
     ax.set_xlabel("₹ per correctly extracted document (model + human, notional)")
-    ax.set_ylabel("accuracy of machine-accepted fields")
-    ax.set_title("FUNSD test: cost vs accuracy per Stage 2 threshold (★ = chosen)")
+    ax.set_ylabel("test accuracy of machine-accepted fields")
+    ax.set_title("FUNSD test: cost vs accuracy per Stage 2 threshold (★ = chosen on validation)")
     ax.grid(alpha=0.3)
     ax.legend(fontsize=8)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -208,6 +226,7 @@ def main() -> None:
     ap.add_argument("--models", nargs="*", help="model ids from cascade.yaml (default: enabled with a key)")
     ap.add_argument("--plan", action="store_true", help="no calls: show runnable models and calls needed")
     ap.add_argument("--calibration-forms", type=int, default=None)
+    ap.add_argument("--validation-forms", type=int, default=None)
     ap.add_argument("--no-mlflow", action="store_true")
     ap.add_argument("--no-db-write", action="store_true")
     args = ap.parse_args()
@@ -215,7 +234,10 @@ def main() -> None:
     load_dotenv()
     cfg, vcfg = load_config(), load_vision_config()
     t1 = cfg.threshold
-    n_cal = args.calibration_forms or vcfg.calibration_forms
+    n_cal = vcfg.calibration_forms if args.calibration_forms is None else args.calibration_forms
+    n_val = vcfg.validation_forms if args.validation_forms is None else args.validation_forms
+    if n_cal < 1 or n_val < 1:
+        ap.error("--calibration-forms and --validation-forms must be at least 1")
     specs = [vcfg.model(m) for m in args.models] if args.models else [m for m in vcfg.models if m.enabled]
 
     print("Models:")
@@ -226,7 +248,9 @@ def main() -> None:
 
     ocr = OcrStage(calibrator=Calibrator.load(OCR_CALIBRATION))
     with psycopg.connect(os.getenv("DATABASE_URL", DEFAULT_URL)) as conn:
-        calib_docs, test_docs = load_docs(conn, "train", n_cal), load_docs(conn, "test")
+        calib_docs, test_docs = load_docs(conn, "train", n_cal + n_val), load_docs(conn, "test")
+    if len(calib_docs) <= n_cal:
+        ap.error(f"only {len(calib_docs)} train forms: none left for validation after {n_cal} calibration forms")
     print(f"\nStage 0+1 (Tesseract) on {len(calib_docs)} train + {len(test_docs)} test forms, "
           f"OCR threshold {t1} ...")
     ocr_all(calib_docs + test_docs, ocr, cfg.blur_threshold)
@@ -237,7 +261,7 @@ def main() -> None:
         print("\nCalls still needed per model (one per form; cached forms are free):")
         for m in specs:
             st = VisionStage(m, vcfg)
-            print(f"  {m.id:28} calibration {needs_call(st, calib_docs, t1):3d} + test "
+            print(f"  {m.id:28} calibration+validation {needs_call(st, calib_docs, t1):3d} + test "
                   f"{needs_call(st, test_docs, t1):3d}")
         if not runnable:
             print("\nNo model can run: add an API key to .env (see the list above), then rerun.")
@@ -252,9 +276,13 @@ def main() -> None:
         results[spec.id] = mr
         mr.stopped = vision_pass(stage, calib_docs, t1, mr.calib)
         if not mr.stopped:
-            raw = [v.raw["raw_confidence"] for r in mr.calib for v in r.vision.values() if not v.error]
-            gold = [values_match(v.value, d.gold[k]) for r, d in zip(mr.calib, calib_docs)
+            fit_runs = mr.calib[:n_cal]                 # the rest are validation forms
+            raw = [v.raw["raw_confidence"] for r in fit_runs for v in r.vision.values() if not v.error]
+            gold = [values_match(v.value, d.gold[k]) for r, d in zip(fit_runs, calib_docs)
                     for k, v in r.vision.items() if not v.error]
+            if len(raw) < 2:            # nothing to fit on, e.g. every request was rejected
+                mr.stopped = "no_usable_answers"
+        if not mr.stopped:
             mr.calibrator = Calibrator.fit(raw, gold)
             mr.calibrator.save(Path("models") / f"vision_calibration_{spec.id.replace('/', '__')}.pkl")
             print(f"  calibrated on {len(raw)} train fields (raw accuracy {sum(gold) / max(1, len(gold)):.3f})")
@@ -267,11 +295,14 @@ def main() -> None:
                   f"{mr.remaining_calls} calls still needed. Everything finished is cached: rerun to resume.")
         else:
             print(f"  calls made {mr.calls}, cache hits {mr.cache_hits}")
+        if stage.stats.errors:
+            print(f"  failed requests (fields went to a person): {stage.stats.errors}; "
+                  f"last: {stage.stats.last_error}")
 
     finished = {m: r for m, r in results.items() if not r.stopped}
-    all_rows: list[dict] = []
-    chosen: dict[str, dict | None] = {}
+    by_model: dict[str, tuple[list[dict], list[dict]]] = {}
     golds = [d.gold for d in test_docs]
+    val_golds = [d.gold for d in calib_docs[n_cal:]]
     for model_id, mr in finished.items():
         cal_runs = calibrate_runs(mr.test, mr.calibrator)
         raw = [v.raw["raw_confidence"] for r in mr.test for v in r.vision.values() if not v.error]
@@ -279,34 +310,44 @@ def main() -> None:
         ok = [values_match(v.value, d.gold[k]) for r, d in zip(mr.test, test_docs)
               for k, v in r.vision.items() if not v.error]
         mr.ece_raw, mr.ece_cal = expected_calibration_error(raw, ok), expected_calibration_error(calc, ok)
-        rows = sweep(cal_runs, golds, t1, vcfg, model_id)
-        pick = choose_threshold(rows, cfg.accuracy_floor_f1)
-        chosen[model_id] = pick
-        for r in rows:
-            r.update(calls_made=mr.calls, cache_hits=mr.cache_hits,
-                     meets_floor=r["accepted_accuracy"] is not None and r["accepted_accuracy"] >= cfg.accuracy_floor_f1,
-                     chosen=pick is not None and r is pick)
-        all_rows += rows
+        val_rows = sweep(calibrate_runs(mr.calib[n_cal:], mr.calibrator), val_golds, t1, vcfg, model_id)
+        by_model[model_id] = val_rows, sweep(cal_runs, golds, t1, vcfg, model_id)
         mr.test = cal_runs
+
+    picks, winner = pick_models(by_model, cfg.accuracy_floor_f1)
+    validated = {m: val for m, (val, _) in picks.items()}     # validation row that chose the threshold
+    chosen = {m: test for m, (_, test) in picks.items()}      # test row at that threshold
+    all_rows: list[dict] = []
+    for model_id, mr in finished.items():
+        for split, split_rows in zip(("validation", "test"), by_model[model_id]):
+            for r in split_rows:
+                r.update(split=split, calls_made=mr.calls, cache_hits=mr.cache_hits,
+                         meets_floor=(r["accepted_accuracy"] is not None
+                                      and r["accepted_accuracy"] >= cfg.accuracy_floor_f1),
+                         chosen=any(r is p for p in picks[model_id]))
+            all_rows += split_rows
 
     if not finished:
         print("\nNo model finished, so there is nothing to compare yet. Rerun after the limit resets.")
         return
 
-    winner = choose_model(chosen)
-    print(f"\n{'model':26} {'thr':>5} {'acc':>6} {'%human':>7} {'₹/doc':>7} {'₹/correct':>9} "
+    print(f"\nThreshold picked on validation, numbers below are test.\n"
+          f"{'model':26} {'thr':>5} {'val acc':>7} {'acc':>6} {'%human':>7} {'₹/doc':>7} {'₹/correct':>9} "
           f"{'calls':>5} {'cached':>6}  ECE raw->cal")
     for model_id, mr in finished.items():
-        c = chosen[model_id]
+        c, v = chosen[model_id], validated[model_id]
         if c:
-            print(f"{model_id:26} {c['stage2_threshold']:5.2f} {c['accepted_accuracy']:6.3f} "
-                  f"{100 * c['pct_human']:6.1f}% {c['total_inr_per_doc']:7.2f} {c['inr_per_correct_doc']:9.2f} "
-                  f"{mr.calls:5d} {mr.cache_hits:6d}  {mr.ece_raw:.3f}->{mr.ece_cal:.3f}")
+            acc = "-" if c["accepted_accuracy"] is None else f"{c['accepted_accuracy']:.3f}"
+            per_ok = "-" if c["inr_per_correct_doc"] is None else f"{c['inr_per_correct_doc']:.2f}"
+            flag = ("  TEST BELOW FLOOR" if c["accepted_accuracy"] is not None and not c["meets_floor"] else "")
+            print(f"{model_id:26} {c['stage2_threshold']:5.2f} {v['accepted_accuracy']:7.3f} {acc:>6} "
+                  f"{100 * c['pct_human']:6.1f}% {c['total_inr_per_doc']:7.2f} {per_ok:>9} "
+                  f"{mr.calls:5d} {mr.cache_hits:6d}  {mr.ece_raw:.3f}->{mr.ece_cal:.3f}{flag}")
         else:
-            print(f"{model_id:26}  no threshold reaches the {cfg.accuracy_floor_f1} floor  "
+            print(f"{model_id:26}  no validation threshold reaches the {cfg.accuracy_floor_f1} floor  "
                   f"(calls {mr.calls}, cached {mr.cache_hits})")
     print(f"\nChosen: {winner} at Stage 2 threshold {chosen[winner]['stage2_threshold']}" if winner
-          else "\nChosen: none: no model keeps machine-accepted accuracy at or above the floor.")
+          else "\nChosen: none: no model reaches the floor on validation with a correct validation document.")
 
     REPORTS.mkdir(exist_ok=True)
     csv_path, png_path = REPORTS / "cascade_results.csv", REPORTS / "cost_vs_accuracy.png"
@@ -339,12 +380,15 @@ def main() -> None:
         for model_id, mr in finished.items():
             with mlflow.start_run(run_name=f"cascade-{model_id}-{run_id}"):
                 mlflow.log_params({"model": model_id, "ocr_threshold": t1, "calibration_forms": n_cal,
+                                   "validation_forms": n_val,
                                    "run_id": run_id, "chosen_overall": model_id == winner})
                 mlflow.log_metrics({"calls_made": mr.calls, "cache_hits": mr.cache_hits,
                                     "ece_raw": mr.ece_raw, "ece_calibrated": mr.ece_cal})
                 if (c := chosen[model_id]):
-                    mlflow.log_metrics({k: c[k] for k in ("stage2_threshold", "accepted_accuracy", "pct_human",
-                                                         "total_inr_per_doc", "inr_per_correct_doc")})
+                    metrics = {k: c[k] for k in ("stage2_threshold", "accepted_accuracy", "pct_human",
+                                                 "total_inr_per_doc", "inr_per_correct_doc")}
+                    metrics["validation_accepted_accuracy"] = validated[model_id]["accepted_accuracy"]
+                    mlflow.log_metrics({k: v for k, v in metrics.items() if v is not None})
                 mlflow.log_artifact(str(csv_path))
                 mlflow.log_artifact(str(png_path))
         print("Logged to MLflow (experiment formlens-cascade).")

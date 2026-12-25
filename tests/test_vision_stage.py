@@ -1,6 +1,7 @@
 """Stage 2 without the network: a fake HTTP transport plays back fixture responses."""
 import json
 import shutil
+from dataclasses import replace
 from pathlib import Path
 
 import cv2
@@ -130,7 +131,7 @@ def test_long_retry_after_gives_up_without_waiting(cfg):
 
 
 def test_auth_error_is_not_retried(cfg):
-    srv = Server((401, {"error": "bad key"}, None))
+    srv = Server((401, {"error": "bad key sk-test-secret"}, None))
     stage = srv.stage(cfg)
     assert all(r.error == "auth_error" for r in stage.run(b"png", FIELDS))
     assert len(srv.requests) == 1 and "sk-test-secret" not in (stage.stats.last_error or "")
@@ -200,12 +201,16 @@ def test_shipped_vision_config():
 
 # ---------- threshold choice and model choice ----------
 def test_choose_threshold_and_model():
-    rows = [{"stage2_threshold": 0.5, "accepted_accuracy": 0.90, "total_inr_per_doc": 1.0, "inr_per_correct_doc": 2.0},
-            {"stage2_threshold": 0.7, "accepted_accuracy": 0.96, "total_inr_per_doc": 2.0, "inr_per_correct_doc": 2.5},
-            {"stage2_threshold": 0.9, "accepted_accuracy": 0.99, "total_inr_per_doc": 3.0, "inr_per_correct_doc": 3.2}]
-    assert choose_threshold(rows, 0.95)["stage2_threshold"] == 0.7     # cheapest that meets the floor
+    def r(t, acc, total, per_correct):
+        return {"stage2_threshold": t, "accepted_accuracy": acc, "total_inr_per_doc": total,
+                "inr_per_correct_doc": per_correct}
+
+    # the cheapest passing row is neither the first nor the lowest passing threshold
+    rows = [r(0.5, 0.90, 1.0, 1.0), r(0.7, 0.96, 3.0, 3.5), r(0.9, 0.99, 2.0, 2.5)]
+    assert choose_threshold(rows, 0.95)["stage2_threshold"] == 0.9
     assert choose_threshold(rows, 0.995) is None
-    assert choose_model({"a": rows[1], "b": rows[2], "c": None}) == "a"
+    # winner is not first, and cost per doc would pick a different model than cost per correct doc
+    assert choose_model({"a": r(0.5, 0.99, 1.0, 4.0), "b": r(0.5, 0.96, 2.0, 2.5), "c": None}) == "b"
     assert choose_model({"c": None}) is None
 
 
@@ -240,3 +245,165 @@ def test_cascade_end_to_end_on_fixture(cfg):
     assert at[0.8]["accepted_accuracy"] == 1.0 and at[0.8]["human"] == 0 and at[0.8]["correct_docs"] == 1
     assert at[0.95]["human"] == 1 and at[0.95]["human_inr_per_doc"] == 5.0
     assert at[0.8]["model_inr_per_doc"] == pytest.approx((1200 * 1 + 30 * 2) / 1e6 * 100)
+
+
+# ---------- hardening: answer checking ----------
+@pytest.mark.parametrize("bad", [
+    '{"a": {"value": true, "confidence": 0.5}}', '{"a": {"value": "x", "confidence": NaN}}',
+    '{"a": "x"}', '{"a": {"confidence": 0.5}}', '```json\n{"a": {"value": "x", "confidence": 0.5}}\n```', "", None])
+def test_parse_answers_rejects(bad):
+    with pytest.raises(ValueError):
+        parse_answers(bad)
+
+
+def reply(content):
+    """A 200 response with the given message content."""
+    return (200, {**fixture("ok.json"), "choices": [{"message": {"content": content}}]}, None)
+
+
+def test_null_content_is_retried_not_a_crash(cfg):
+    srv = Server(reply(None), ok())
+    name, _ = srv.stage(cfg).run(b"png", FIELDS)
+    assert name.value == "Asha Rao" and len(srv.requests) == 2
+
+
+@pytest.mark.parametrize("body", [{"choices": []}, {"choices": [{"message": None}]}, {}])
+def test_200_without_an_answer_goes_to_human(cfg, body):
+    srv = Server(*[(200, body, None)] * 4)                # retried like a 5xx: 1 try + 3 retries
+    stage = srv.stage(cfg)
+    results = stage.run(b"png", FIELDS)
+    assert all(r.error == "bad_response" and not r.is_resolved(0.0) for r in results)
+    assert len(srv.requests) == 4 and not stage.is_cached(b"png", FIELDS)
+
+
+def test_200_with_non_json_body_does_not_crash(cfg):
+    stage = VisionStage(SPEC, cfg, sleep=lambda s: None,
+                        transport=httpx.MockTransport(lambda req: httpx.Response(200, text="<html>oops</html>")))
+    results = stage.run(b"png", FIELDS)
+    assert all(r.error and r.value is None for r in results)
+    assert not stage.is_cached(b"png", FIELDS)                        # a broken reply is never replayed
+
+
+@pytest.mark.parametrize("failure", [503, httpx.ConnectError])
+def test_persistent_server_or_network_failure_is_rate_limited_and_not_cached(cfg, tmp_path, failure):
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        if failure == 503:
+            return httpx.Response(503, json={})
+        raise failure("down", request=request)
+
+    stage = VisionStage(SPEC, cfg, transport=httpx.MockTransport(handler), sleep=lambda s: None)
+    assert all(r.error == "rate_limited" for r in stage.run(b"png", FIELDS))
+    assert len(seen) == 4 and not list((tmp_path / "cache").glob("*.json"))
+
+
+# ---------- hardening: backoff ----------
+@pytest.mark.parametrize("status", [429, 500, 502, 503, 504])
+def test_retryable_statuses_back_off_exponentially(cfg, status):
+    srv = Server(*[(status, {}, None)] * 3, ok())
+    name, _ = srv.stage(cfg).run(b"png", FIELDS)
+    assert name.error is None and len(srv.sleeps) == 3
+    for wait, base in zip(srv.sleeps, (1.0, 2.0, 4.0)):
+        assert base <= wait <= base * 1.25
+
+
+def test_short_retry_after_is_honoured(cfg):
+    srv = Server((429, {}, {"retry-after": "7"}), ok())
+    stage = srv.stage(cfg)
+    assert stage.run(b"png", FIELDS)[0].error is None
+    assert srv.sleeps == [7.0] and stage.stats.calls == 2 and stage.stats.retries == 1
+
+
+def test_network_error_is_retried_like_a_5xx(cfg):
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        if len(seen) == 1:
+            raise httpx.ConnectError("down", request=request)
+        return httpx.Response(200, json=fixture("ok.json"))
+
+    stage = VisionStage(SPEC, cfg, transport=httpx.MockTransport(handler), sleep=lambda s: None)
+    assert stage.run(b"png", FIELDS)[0].value == "Asha Rao" and len(seen) == 2
+
+
+def test_other_4xx_is_not_retried(cfg):
+    srv = Server((400, {"error": "bad request"}, None))
+    stage = srv.stage(cfg)
+    assert all(r.error == "http_400" for r in stage.run(b"png", FIELDS))
+    assert len(srv.requests) == 1 and srv.sleeps == [] and stage.stats.errors == {"http_400": 1}
+
+
+def test_rate_limit_during_the_json_retry(cfg):
+    srv = Server(ok("not_json.json"), *[(429, {}, None)] * 4)
+    results = srv.stage(cfg).run(b"png", FIELDS)
+    assert all(r.error == "rate_limited" for r in results)
+    assert sum(r.cost_inr for r in results) == pytest.approx(0.104)     # the answered call is still billed
+
+
+def test_min_interval_paces_calls(cfg):
+    srv = Server(ok(), ok())
+    stage = VisionStage(replace(SPEC, min_interval_s=50.0), cfg,
+                        transport=httpx.MockTransport(srv.handler), sleep=srv.sleeps.append)
+    stage.run(b"one", FIELDS)
+    stage.run(b"two", FIELDS)
+    assert len(srv.sleeps) == 1 and 45 < srv.sleeps[0] <= 50
+
+
+@pytest.mark.parametrize("status", [400, 401, 403])
+def test_key_echoed_by_the_server_is_not_kept(cfg, status):
+    srv = Server((status, {"error": "Incorrect API key provided: sk-test-secret"}, None))
+    stage = srv.stage(cfg)
+    results = stage.run(b"png", FIELDS)
+    assert "sk-test-secret" not in (stage.stats.last_error or "")
+    assert "sk-test-secret" not in json.dumps([r.raw for r in results])
+
+
+# ---------- hardening: cache and cost ----------
+def test_cache_key_parts_cannot_run_into_each_other():
+    assert ResponseCache.key(b"ab", "c", "m", {}) != ResponseCache.key(b"a", "bc", "m", {})
+
+
+def test_cached_answer_needs_no_key(cfg, monkeypatch):
+    Server(ok()).stage(cfg).run(b"png", FIELDS)
+    monkeypatch.delenv("TEST_VISION_KEY")
+    assert Server().stage(cfg).run(b"png", FIELDS)[0].value == "Asha Rao"
+
+
+def test_different_image_misses_and_failures_are_retried_next_run(cfg):
+    srv = Server((401, {}, None), ok(), ok())
+    assert srv.stage(cfg).run(b"one", FIELDS)[0].error == "auth_error"
+    assert not srv.stage(cfg).is_cached(b"one", FIELDS)
+    srv.stage(cfg).run(b"one", FIELDS)
+    srv.stage(cfg).run(b"two", FIELDS)
+    assert len(srv.requests) == 3
+
+
+def test_no_fields_means_no_call(cfg):
+    srv = Server()
+    stage = srv.stage(cfg)
+    assert stage.run(b"png", []) == [] and stage.is_cached(b"png", []) and srv.requests == []
+
+
+def test_cost_is_split_evenly_and_uses_the_exchange_rate(cfg):
+    a, b = Server(ok()).stage(cfg).run(b"png", FIELDS)
+    assert a.cost_inr == b.cost_inr == pytest.approx(0.07)
+    assert a.raw["notional_cost_inr"] == pytest.approx(0.07)
+    assert cost_inr({"prompt_tokens": 1_000_000}, SPEC, 92.0) == pytest.approx(92.0)
+    assert cost_inr({"completion_tokens": 1_000_000}, SPEC, 92.0) == pytest.approx(184.0)
+
+
+@pytest.mark.parametrize("patch", [
+    {"usd_inr": 0}, {"providers": {}},
+    {"models": [{"id": "a", "provider": "p", "model": "m", "usd_per_1m_in": -1, "usd_per_1m_out": 1}]}])
+def test_bad_vision_config_is_rejected(tmp_path, patch):
+    good = {"usd_inr": 90, "providers": {"p": {"base_url": "https://example.invalid/v1", "key_env": "K"}},
+            "models": [{"id": "a", "provider": "p", "model": "m", "usd_per_1m_in": 1, "usd_per_1m_out": 1}]}
+    path = tmp_path / "c.yaml"
+    path.write_text(json.dumps({"vision": good}))
+    assert load_vision_config(path).models[0].enabled
+    path.write_text(json.dumps({"vision": {**good, **patch}}))
+    with pytest.raises(ValueError):
+        load_vision_config(path)

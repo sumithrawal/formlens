@@ -160,7 +160,8 @@ Details: `scripts/run_ocr_eval.py`, `reports/ocr_threshold_curve.png`.
 
 ### Phase 3 (Stage 2 + full cascade): built, not yet run
 
-`app/cascade/vision_stage.py` calls any OpenAI-compatible chat-completions API: one call per
+`app/cascade/vision_stage.py` (stage logic) with `app/cascade/providers.py` (provider config,
+list prices, authenticated HTTP client with backoff) calls any OpenAI-compatible chat-completions API: one call per
 document with the unresolved fields, strict JSON schema, Pydantic check, one retry on bad
 JSON, backoff on 429/5xx, then `rate_limited` → human. Responses are cached in `data/cache/`.
 Providers and list prices live in `cascade.yaml`. As checked on 2026-12-25: GitHub Models
@@ -168,6 +169,28 @@ was retired on 2026-07-30; OpenAI's gpt-4o / gpt-4o-mini shut down on 2027-01-14
 replacement gpt-6-luna); Meta's Llama API docs now point to the Meta Model API (Muse models).
 `scripts/run_cascade_eval.py --plan` shows which models can run and how many calls remain.
 With the OCR threshold at 0.90, all 586 test fields reach Stage 2.
+
+Known limits of this evaluation:
+- Routing uses one threshold per stage (`threshold` for Stage 1, the swept value for
+  Stage 2). The per-type overrides in `field_type_thresholds` (section 4) are not wired into
+  `cascade.py` or the runner yet; FUNSD fields have no types, so nothing changes there.
+
+How the Stage 2 threshold is chosen (three separate sets, so no number grades itself):
+1. Calibration: the first 30 FUNSD train forms (`vision.calibration_forms`). The model's
+   self-reported confidence is fitted to real accuracy here (isotonic), and nothing else.
+2. Validation: the next 10 train forms (`vision.validation_forms`). The calibrated
+   confidences are swept, and the cheapest threshold whose accepted-field accuracy is at or
+   above the 0.95 floor is fixed. Models with no such threshold are dropped here.
+3. Test: the FUNSD test split. Reported once, at the fixed threshold. Test numbers never
+   change the threshold or the model choice. A model whose test accuracy at its fixed
+   threshold falls under the floor is reported as failing, not quietly re-tuned.
+4. Model choice also happens on validation: among models that passed, the lowest
+   validation cost per correct document wins. Its test numbers are then reported as they are.
+Ten validation forms is about 125 fields (FUNSD averages ~12.5 per form), and only the accepted
+ones count: at ~100 accepted fields the 95% interval around a 0.95 accuracy is about ±4 points. If test accuracy keeps landing just under the floor, move more train forms into
+validation (the split is config; Stage 2 calls per model = calibration + validation + test).
+The model ranking rests on the same 10 forms, so close costs between models are within noise;
+treat a near-tie as a tie and prefer the cheaper or more stable model.
 
 Open questions: which OCR engine; whether confirmed templates should store field regions
 (bounding boxes) so stages 1 and 2 can read crops; human review cost per field in INR.

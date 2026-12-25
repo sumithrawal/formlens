@@ -24,8 +24,10 @@ Cost-aware extraction cascade (branch `cascade`): read the design before changin
   Value equality lives only in `app/cascade/normalize.py`; use `values_match` everywhere.
 - Calibration: `python -m scripts.fit_ocr_calibration` (train) -> `models/ocr_calibration.pkl`
   (git-ignored); eval: `python -m scripts.run_ocr_eval` (test; writes attempts, MLflow).
-- Stage 2 `app/cascade/vision_stage.py` (OpenAI-compatible providers from `cascade.yaml`;
+- Stage 2 `app/cascade/vision_stage.py` + `app/cascade/providers.py` (OpenAI-compatible providers from `cascade.yaml`;
   keys only via env/.env, never printed; cache in `data/cache/`, git-ignored). Routing for a
   document: `app/cascade/cascade.py`. Eval: `python -m scripts.run_cascade_eval [--plan]`.
+  Stage 2 threshold and model are chosen on validation train forms (30 calibration + 10
+  validation); the test split is report-only. `--plan` never calls a model.
 - Tests never call the network: `httpx.MockTransport` + `tests/fixtures/vision/` (synthetic).
 - Not built yet: Stage A (template memory), a production (non-eval) cascade runner.

@@ -5,16 +5,15 @@ answer with strict JSON {field: {value, confidence}}, checked with Pydantic. Bad
 one retry; rate limits (429) and server errors (5xx) get exponential backoff; after that the
 fields are marked (error='rate_limited', 'bad_json', ...) and go to a person.
 
-Any OpenAI-compatible chat-completions provider works; which ones exist is config
-(cascade.yaml, section vision). Responses are cached on disk, so re-runs cost nothing.
+Which providers exist and how they are called lives in providers.py. Responses are cached on
+disk, so re-runs cost nothing. A reply that is a chat completion but not the JSON we asked for is
+cached too (it was billed and temperature is 0): delete data/cache/ to ask again.
 """
 from __future__ import annotations
 
 import base64
 import hashlib
 import json
-import os
-import random
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -22,86 +21,19 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from .config import DEFAULT_PATH
+from .providers import (ModelSpec, ProviderClient, ProviderError, VisionConfig, cost_inr,
+                        load_vision_config)
 from .types import FieldResult
 
 PROMPT_VERSION = "v1"
 SYSTEM = "You read the values written on scanned paper forms. You reply with JSON only."
 RETRY_NOTE = ("Your previous reply was not valid JSON in the required shape. Reply again with only "
               "the JSON object: one key per field, each {\"value\": string or null, \"confidence\": 0..1}.")
-RETRYABLE = {429, 500, 502, 503, 504}
 
-
-# ---------- config ----------
-@dataclass(frozen=True)
-class ModelSpec:
-    id: str                    # our name, e.g. "openai/gpt-4o-mini"; used in reports, cache, DB
-    provider: str
-    model: str                 # the provider's model id
-    base_url: str
-    key_env: str
-    usd_per_1m_in: float
-    usd_per_1m_out: float
-    enabled: bool = True
-    min_interval_s: float = 0.0
-
-    def has_key(self) -> bool:
-        return bool(os.getenv(self.key_env))
-
-
-@dataclass(frozen=True)
-class VisionConfig:
-    models: list[ModelSpec]
-    usd_inr: float
-    human_review_inr_per_field: float
-    calibration_forms: int = 40
-    max_retries: int = 4
-    backoff_base_s: float = 2.0
-    max_wait_s: float = 60.0
-    cache_dir: str = "data/cache"
-
-    def model(self, model_id: str) -> ModelSpec:
-        for m in self.models:
-            if m.id == model_id:
-                return m
-        raise KeyError(f"unknown model {model_id!r}; known: {[m.id for m in self.models]}")
-
-
-def load_vision_config(path: str | Path = DEFAULT_PATH) -> VisionConfig:
-    raw = (yaml.safe_load(Path(path).read_text()) or {}).get("vision")
-    if not isinstance(raw, dict):
-        raise ValueError("cascade config has no 'vision' section")
-    providers = raw.get("providers") or {}
-    models = []
-    for m in raw.get("models") or []:
-        p = providers.get(m["provider"])
-        if p is None:
-            raise ValueError(f"model {m['id']} uses unknown provider {m['provider']!r}")
-        for k in ("usd_per_1m_in", "usd_per_1m_out"):
-            if not isinstance(m.get(k), (int, float)) or m[k] < 0:
-                raise ValueError(f"model {m['id']}: {k} must be a number >= 0")
-        models.append(ModelSpec(
-            id=m["id"], provider=m["provider"], model=m["model"], base_url=p["base_url"].rstrip("/"),
-            key_env=p["key_env"], usd_per_1m_in=float(m["usd_per_1m_in"]),
-            usd_per_1m_out=float(m["usd_per_1m_out"]),
-            enabled=bool(p.get("enabled", True)) and bool(m.get("enabled", True)),
-            min_interval_s=float(p.get("min_interval_s", 0)),
-        ))
-    usd_inr = raw.get("usd_inr")
-    if not isinstance(usd_inr, (int, float)) or usd_inr <= 0:
-        raise ValueError("vision.usd_inr must be a positive number")
-    return VisionConfig(
-        models=models, usd_inr=float(usd_inr),
-        human_review_inr_per_field=float(raw.get("human_review_inr_per_field", 0)),
-        calibration_forms=int(raw.get("calibration_forms", 40)),
-        max_retries=int(raw.get("max_retries", 4)),
-        backoff_base_s=float(raw.get("backoff_base_s", 2.0)),
-        max_wait_s=float(raw.get("max_wait_s", 60.0)),
-        cache_dir=str(raw.get("cache_dir", "data/cache")),
-    )
+__all__ = ["CallStats", "FieldAnswer", "ModelSpec", "ResponseCache", "VisionConfig", "VisionStage",
+           "build_prompt", "cost_inr", "load_vision_config", "parse_answers", "response_schema"]
 
 
 # ---------- prompt and answer checking ----------
@@ -158,14 +90,6 @@ def parse_answers(text: str) -> dict[str, FieldAnswer]:
         raise ValueError(f"wrong shape: {exc.errors()[0]['msg']}") from exc
 
 
-def cost_inr(usage: Mapping[str, Any] | None, spec: ModelSpec, usd_inr: float) -> float:
-    """Notional cost from the response's token counts at list prices."""
-    usage = usage or {}
-    usd = (usage.get("prompt_tokens", 0) * spec.usd_per_1m_in
-           + usage.get("completion_tokens", 0) * spec.usd_per_1m_out) / 1_000_000
-    return usd * usd_inr
-
-
 # ---------- cache ----------
 class ResponseCache:
     """One JSON file per request, named by sha256(image + prompt + model + params)."""
@@ -191,10 +115,8 @@ class ResponseCache:
         tmp.replace(self.folder / f"{key}.json")       # atomic: never a half-written cache file
 
 
-class _GiveUp(Exception):
-    def __init__(self, kind: str, detail: str = "") -> None:
-        super().__init__(kind)
-        self.kind, self.detail = kind, detail
+def _content(response: Mapping[str, Any]) -> str | None:
+    return response["choices"][0]["message"].get("content")
 
 
 # ---------- the stage ----------
@@ -217,62 +139,44 @@ class VisionStage:
                  sleep: Callable[[float], None] = time.sleep) -> None:
         self.spec, self.cfg, self.calibrator = spec, cfg, calibrator
         self.cache = cache or ResponseCache(cfg.cache_dir)
-        self.client = httpx.Client(timeout=120, transport=transport)
-        self.sleep = sleep
+        self.provider = ProviderClient(spec, cfg, transport, sleep)
         self.stats = CallStats()
-        self._last_call = 0.0
 
     @property
     def model(self) -> str:
         return self.spec.id
 
-    # ----- one HTTP request, cached, with backoff -----
-    def _post(self, image: bytes, prompt: str, body: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    # ----- one request, answered from the cache if possible -----
+    def _key(self, image: bytes, prompt: str, body: Mapping[str, Any]) -> str:
         params = {k: v for k, v in body.items() if k != "messages"}
-        key = ResponseCache.key(image, prompt, self.spec.model, params)
+        return ResponseCache.key(image, SYSTEM + "\n\n" + prompt, self.spec.model, params)
+
+    def _post(self, image: bytes, prompt: str, body: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+        key = self._key(image, prompt, body)
         if (hit := self.cache.get(key)) is not None:
             self.stats.cache_hits += 1
             return hit, True
-
-        api_key = os.getenv(self.spec.key_env)
-        if not api_key:
-            raise _GiveUp("no_api_key", f"{self.spec.key_env} is not set")
-        for attempt in range(self.cfg.max_retries + 1):
-            wait_more = self.spec.min_interval_s - (time.monotonic() - self._last_call)
-            if wait_more > 0:
-                self.sleep(wait_more)
-            self._last_call = time.monotonic()
-            self.stats.calls += 1
-            try:
-                r = self.client.post(f"{self.spec.base_url}/chat/completions", json=body,
-                                     headers={"Authorization": f"Bearer {api_key}"})
-            except httpx.TransportError as exc:      # network blip: treat like a 5xx
-                status, retry_after, detail = 503, None, type(exc).__name__
-            else:
-                if r.status_code == 200:
-                    data = r.json()
-                    self.cache.put(key, data)
-                    return data, False
-                status, retry_after, detail = r.status_code, r.headers.get("retry-after"), r.text[:200]
-            if status in (401, 403):
-                raise _GiveUp("auth_error", f"HTTP {status}: {detail}")
-            if status not in RETRYABLE:
-                raise _GiveUp(f"http_{status}", detail)
-            wait = (float(retry_after) if retry_after and retry_after.replace(".", "", 1).isdigit()
-                    else self.cfg.backoff_base_s * 2 ** attempt * (1 + random.random() * 0.25))
-            if attempt == self.cfg.max_retries or wait > self.cfg.max_wait_s:
-                raise _GiveUp("rate_limited", f"HTTP {status}, retry-after {retry_after}")
-            self.stats.retries += 1
-            self.sleep(wait)
-        raise _GiveUp("rate_limited")                 # not reached
+        try:
+            data = self.provider.chat(body)          # raises on failure, so failures aren't cached
+        finally:
+            self.stats.calls, self.stats.retries = self.provider.calls, self.provider.retries
+        self.cache.put(key, data)
+        return data, False
 
     def is_cached(self, image_png: bytes, fields: Sequence[Mapping[str, Any]]) -> bool:
-        """Would run() be answered from the cache (first attempt)? Makes no call."""
+        """Would run() be answered entirely from the cache? Makes no call."""
         if not fields:
             return True
-        names = [f["name"] for f in fields]
-        params = {k: v for k, v in self._body([], names).items() if k != "messages"}
-        return self.cache.get(ResponseCache.key(image_png, build_prompt(fields), self.spec.model, params)) is not None
+        prompt = build_prompt(fields)
+        body = self._body([], [f["name"] for f in fields])
+        first = self.cache.get(self._key(image_png, prompt, body))
+        if first is None:
+            return False
+        try:
+            parse_answers(_content(first))
+        except ValueError:                           # bad JSON: run() also needs the retry's reply
+            return self.cache.get(self._key(image_png, prompt + "\n\n" + RETRY_NOTE, body)) is not None
+        return True
 
     def _body(self, messages: list[dict[str, Any]], names: Sequence[str]) -> dict[str, Any]:
         return {"model": self.spec.model, "messages": messages, "temperature": 0,
@@ -303,7 +207,7 @@ class VisionStage:
                 charged += 0.0 if hit else c          # a cache hit makes no call and costs nothing
                 calls_used += 1
                 any_hit = any_hit or hit
-                content = (data.get("choices") or [{}])[0].get("message", {}).get("content")
+                content = _content(data)
                 try:
                     answers = parse_answers(content)
                     break
@@ -312,7 +216,7 @@ class VisionStage:
                                            {"role": "user", "content": RETRY_NOTE}]
             if answers is None:
                 error = "bad_json"
-        except _GiveUp as g:
+        except ProviderError as g:
             error = g.kind
             self.stats.last_error = f"{g.kind}: {g.detail}"
         if error:

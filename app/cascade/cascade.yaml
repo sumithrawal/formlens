@@ -27,7 +27,8 @@ stages:
 vision:
   usd_inr: 92.31                    # US Federal Reserve H.10 release, rate for 2026-12-18
   human_review_inr_per_field: 5.0   # PLACEHOLDER: set your real cost of a person checking one field
-  calibration_forms: 40             # FUNSD train forms used to calibrate each model's confidence
+  calibration_forms: 30             # FUNSD train forms used to fit each model's confidence calibration
+  validation_forms: 10              # the NEXT train forms: Stage 2 threshold is picked here, never on test
   max_retries: 4                    # 429/5xx retries, waits 2, 4, 8, 16 s (+ jitter)
   backoff_base_s: 2
   max_wait_s: 60                    # a Retry-After longer than this = daily limit hit: stop, don't wait
