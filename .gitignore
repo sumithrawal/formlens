@@ -9,3 +9,4 @@ mlartifacts/
 .DS_Store
 data/funsd/
 models/
+data/cache/

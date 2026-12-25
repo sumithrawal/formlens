@@ -1,0 +1,21 @@
+{
+ "_note": "SYNTHETIC fixture in the OpenAI chat-completions response shape; written by hand on 2026-12-25 because no API key was available to record a real one. Replace with a recorded response once a key is set.",
+ "id": "chatcmpl-fixture",
+ "object": "chat.completion",
+ "model": "fixture-model",
+ "choices": [
+  {
+   "index": 0,
+   "finish_reason": "stop",
+   "message": {
+    "role": "assistant",
+    "content": "{\"name\": {\"value\": \"Asha Rao\", \"confidence\": 1.5}}"
+   }
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1000,
+  "completion_tokens": 200,
+  "total_tokens": 1200
+ }
+}

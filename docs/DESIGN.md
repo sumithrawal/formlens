@@ -158,5 +158,16 @@ reaches the 0.95 floor; nearly every field goes to Stage 2. Main causes: multi-l
 (the rule reads one line), handwriting, and labels with no linked answer being read as values.
 Details: `scripts/run_ocr_eval.py`, `reports/ocr_threshold_curve.png`.
 
+### Phase 3 (Stage 2 + full cascade): built, not yet run
+
+`app/cascade/vision_stage.py` calls any OpenAI-compatible chat-completions API: one call per
+document with the unresolved fields, strict JSON schema, Pydantic check, one retry on bad
+JSON, backoff on 429/5xx, then `rate_limited` → human. Responses are cached in `data/cache/`.
+Providers and list prices live in `cascade.yaml`. As checked on 2026-12-25: GitHub Models
+was retired on 2026-07-30; OpenAI's gpt-4o / gpt-4o-mini shut down on 2027-01-14 (named
+replacement gpt-6-luna); Meta's Llama API docs now point to the Meta Model API (Muse models).
+`scripts/run_cascade_eval.py --plan` shows which models can run and how many calls remain.
+With the OCR threshold at 0.90, all 586 test fields reach Stage 2.
+
 Open questions: which OCR engine; whether confirmed templates should store field regions
 (bounding boxes) so stages 1 and 2 can read crops; human review cost per field in INR.

@@ -1,0 +1,360 @@
+"""Full cascade on FUNSD: Stage 0 -> 1 -> 2 -> human, per vision model, with a threshold sweep.
+
+    python -m scripts.run_cascade_eval --plan          # no calls: which models can run, calls needed
+    python -m scripts.run_cascade_eval                 # every enabled model whose API key is in .env
+    python -m scripts.run_cascade_eval --models openai/gpt-4o-mini
+
+Per model: calibrate its confidence on the first N FUNSD train forms, run the 50 test forms,
+sweep the Stage 2 threshold, keep the cheapest threshold whose machine-accepted accuracy is
+at or above the floor, then pick the model with the lowest cost per correct document.
+Responses are cached in data/cache/: a stopped run resumes for free where it left off.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import os
+import re
+import uuid
+from collections import defaultdict
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+
+import psycopg
+
+from app.cascade.calibration import Calibrator, expected_calibration_error
+from app.cascade.cascade import DocumentRun, add_vision, prepare
+from app.cascade.config import load_config
+from app.cascade.normalize import values_match
+from app.cascade.ocr_stage import OcrStage
+from app.cascade.store import save_attempts
+from app.cascade.vision_stage import ModelSpec, VisionConfig, VisionStage, load_vision_config
+from scripts.load_funsd import fields_from_annotation, read_annotations
+from scripts.run_ocr_eval import CALIBRATION as OCR_CALIBRATION
+from scripts.run_ocr_eval import DEFAULT_URL, REPORTS, ZIP
+
+THRESHOLDS = [0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 0.97, 0.99]
+STOP_ERRORS = {"rate_limited", "auth_error", "no_api_key"}
+
+
+def load_dotenv(path: str = ".env") -> None:
+    """Put KEY=VALUE lines from .env into the environment (existing variables win). Prints nothing."""
+    p = Path(path)
+    if not p.exists():
+        return
+    for line in p.read_text().splitlines():
+        m = re.match(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$", line)
+        if m and not line.lstrip().startswith("#"):
+            os.environ.setdefault(m[1], m[2].strip("'\""))
+
+
+@dataclass
+class Doc:
+    id: int
+    path: str
+    fields: list[dict]
+    gold: dict[str, str]
+    run: DocumentRun | None = None
+
+
+def load_docs(conn: psycopg.Connection, split: str, limit: int | None = None) -> list[Doc]:
+    ann = read_annotations(ZIP)
+    gold: dict[int, dict[str, str]] = defaultdict(dict)
+    for doc_id, name, value in conn.execute(
+            """SELECT g.document_id, g.field_name, g.expected_value FROM gold_values g
+               JOIN documents d ON d.id = g.document_id WHERE d.dataset = 'funsd' AND d.split = %s""", (split,)):
+        gold[doc_id][name] = value
+    docs = []
+    for doc_id, path in conn.execute(
+            "SELECT id, image_path FROM documents WHERE dataset = 'funsd' AND split = %s ORDER BY id", (split,)):
+        fields = [f for f in fields_from_annotation(ann[(split, Path(path).stem)]) if f["name"] in gold[doc_id]]
+        if fields:
+            docs.append(Doc(doc_id, path, fields, gold[doc_id]))
+        if limit and len(docs) >= limit:
+            break
+    return docs
+
+
+def ocr_all(docs: list[Doc], ocr: OcrStage, blur: float) -> None:
+    for i, d in enumerate(docs, 1):
+        if d.run is None:
+            d.run = prepare(Path(d.path).read_bytes(), d.fields, ocr, blur)
+        if i % 25 == 0:
+            print(f"    stage 0+1: {i}/{len(docs)} pages")
+
+
+@dataclass
+class ModelRun:
+    spec: ModelSpec
+    calib: list[DocumentRun] = field(default_factory=list)
+    test: list[DocumentRun] = field(default_factory=list)
+    stopped: str | None = None
+    remaining_calls: int = 0
+    calls: int = 0
+    cache_hits: int = 0
+    calibrator: Calibrator | None = None
+    ece_raw: float | None = None
+    ece_cal: float | None = None
+
+
+def vision_pass(stage: VisionStage, docs: list[Doc], t1: float, out: list[DocumentRun]) -> str | None:
+    """Stage 2 on each doc, in order. Stops at the first rate limit / auth problem."""
+    for d in docs:
+        run = add_vision(d.run, stage, t1)
+        errs = {r.error for r in run.vision.values()} & STOP_ERRORS
+        if errs:
+            return sorted(errs)[0]
+        out.append(run)
+    return None
+
+
+def needs_call(stage: VisionStage, docs: list[Doc], t1: float) -> int:
+    return sum(1 for d in docs if d.run.readable and d.run.unresolved(t1)
+               and not stage.is_cached(d.run.png, d.run.unresolved(t1)))
+
+
+def calibrate_runs(runs: list[DocumentRun], cal: Calibrator) -> list[DocumentRun]:
+    """Apply a calibrator to Stage 2 raw confidences (failed fields stay at 0)."""
+    out = []
+    for r in runs:
+        vision = {k: (v if v.error else replace(v, confidence=min(1.0, max(0.0, cal(v.raw["raw_confidence"])))))
+                  for k, v in r.vision.items()}
+        out.append(DocumentRun(r.fields, r.readable, r.png, r.ocr, vision))
+    return out
+
+
+def sweep(runs: list[DocumentRun], golds: list[dict[str, str]], t1: float, vcfg: VisionConfig,
+          model_id: str) -> list[dict]:
+    """One row per Stage 2 threshold. Costs are notional (list price), whether or not cached."""
+    n_docs = len(runs)
+    model_inr = sum(v.raw.get("notional_cost_inr", 0.0) for r in runs for v in r.vision.values())
+    rows = []
+    for t2 in THRESHOLDS:
+        accepted = correct = human = 0
+        by_stage: dict[str, int] = defaultdict(int)
+        correct_docs = 0
+        for run, gold in zip(runs, golds):
+            doc_ok = True
+            for name, expected in gold.items():
+                value, stage = run.route(name, t1, t2)
+                by_stage[stage] += 1
+                if stage == "human":
+                    human += 1                 # a person types it in: assumed correct
+                    continue
+                accepted += 1
+                ok = values_match(value, expected)
+                correct += ok
+                doc_ok = doc_ok and ok
+            correct_docs += doc_ok
+        fields_total = accepted + human
+        human_inr = human * vcfg.human_review_inr_per_field
+        total = model_inr + human_inr
+        rows.append({
+            "model": model_id, "stage2_threshold": t2, "fields": fields_total,
+            "accepted_ocr": by_stage["ocr"], "accepted_vision": by_stage["vision"], "human": human,
+            "accepted_accuracy": round(correct / accepted, 4) if accepted else None,
+            "pct_human": round(human / fields_total, 4) if fields_total else None,
+            "model_inr_per_doc": round(model_inr / n_docs, 4),
+            "human_inr_per_doc": round(human_inr / n_docs, 4),
+            "total_inr_per_doc": round(total / n_docs, 4),
+            "correct_docs": correct_docs, "docs": n_docs,
+            "inr_per_correct_doc": round(total / correct_docs, 4) if correct_docs else None,
+        })
+    return rows
+
+
+def choose_threshold(rows: list[dict], floor: float) -> dict | None:
+    """Cheapest threshold whose accepted-field accuracy meets the floor (ties: lower threshold)."""
+    ok = [r for r in rows if r["accepted_accuracy"] is not None and r["accepted_accuracy"] >= floor]
+    return min(ok, key=lambda r: (r["total_inr_per_doc"], r["stage2_threshold"])) if ok else None
+
+
+def choose_model(chosen: dict[str, dict | None]) -> str | None:
+    """Academy method: drop models under the floor; lowest cost per correct document wins."""
+    ok = {m: r for m, r in chosen.items() if r and r["inr_per_correct_doc"] is not None}
+    return min(ok, key=lambda m: ok[m]["inr_per_correct_doc"]) if ok else None
+
+
+def plot(rows: list[dict], chosen: dict[str, dict | None], floor: float, path: Path) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(7.5, 4.5))
+    by_model: dict[str, list[dict]] = defaultdict(list)
+    for r in rows:
+        if r["accepted_accuracy"] is not None and r["inr_per_correct_doc"] is not None:
+            by_model[r["model"]].append(r)
+    for model, rs in by_model.items():
+        line, = ax.plot([r["inr_per_correct_doc"] for r in rs], [r["accepted_accuracy"] for r in rs],
+                        marker="o", markersize=4, label=model)
+        if (c := chosen.get(model)):
+            ax.plot(c["inr_per_correct_doc"], c["accepted_accuracy"], marker="*", markersize=14,
+                    color=line.get_color(), markeredgecolor="black")
+    ax.axhline(floor, color="grey", linestyle="--", linewidth=1, label=f"accuracy floor {floor}")
+    ax.set_xlabel("₹ per correctly extracted document (model + human, notional)")
+    ax.set_ylabel("accuracy of machine-accepted fields")
+    ax.set_title("FUNSD test: cost vs accuracy per Stage 2 threshold (★ = chosen)")
+    ax.grid(alpha=0.3)
+    ax.legend(fontsize=8)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.tight_layout()
+    fig.savefig(path, dpi=120)
+    plt.close(fig)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--models", nargs="*", help="model ids from cascade.yaml (default: enabled with a key)")
+    ap.add_argument("--plan", action="store_true", help="no calls: show runnable models and calls needed")
+    ap.add_argument("--calibration-forms", type=int, default=None)
+    ap.add_argument("--no-mlflow", action="store_true")
+    ap.add_argument("--no-db-write", action="store_true")
+    args = ap.parse_args()
+
+    load_dotenv()
+    cfg, vcfg = load_config(), load_vision_config()
+    t1 = cfg.threshold
+    n_cal = args.calibration_forms or vcfg.calibration_forms
+    specs = [vcfg.model(m) for m in args.models] if args.models else [m for m in vcfg.models if m.enabled]
+
+    print("Models:")
+    for m in vcfg.models:
+        state = ("disabled" if not m.enabled else "ready" if m.has_key() else f"needs {m.key_env} in .env")
+        print(f"  {m.id:28} {state}")
+    runnable = [m for m in specs if m.enabled and m.has_key()]
+
+    ocr = OcrStage(calibrator=Calibrator.load(OCR_CALIBRATION))
+    with psycopg.connect(os.getenv("DATABASE_URL", DEFAULT_URL)) as conn:
+        calib_docs, test_docs = load_docs(conn, "train", n_cal), load_docs(conn, "test")
+    print(f"\nStage 0+1 (Tesseract) on {len(calib_docs)} train + {len(test_docs)} test forms, "
+          f"OCR threshold {t1} ...")
+    ocr_all(calib_docs + test_docs, ocr, cfg.blur_threshold)
+    stage2_fields = sum(len(d.run.unresolved(t1)) for d in test_docs)
+    print(f"  test: {stage2_fields} of {sum(len(d.gold) for d in test_docs)} fields go to Stage 2")
+
+    if args.plan or not runnable:
+        print("\nCalls still needed per model (one per form; cached forms are free):")
+        for m in specs:
+            st = VisionStage(m, vcfg)
+            print(f"  {m.id:28} calibration {needs_call(st, calib_docs, t1):3d} + test "
+                  f"{needs_call(st, test_docs, t1):3d}")
+        if not runnable:
+            print("\nNo model can run: add an API key to .env (see the list above), then rerun.")
+        return
+
+    run_id = uuid.uuid4().hex[:12]
+    results: dict[str, ModelRun] = {}
+    for spec in runnable:
+        print(f"\n== {spec.id}")
+        stage = VisionStage(spec, vcfg)
+        mr = ModelRun(spec)
+        results[spec.id] = mr
+        mr.stopped = vision_pass(stage, calib_docs, t1, mr.calib)
+        if not mr.stopped:
+            raw = [v.raw["raw_confidence"] for r in mr.calib for v in r.vision.values() if not v.error]
+            gold = [values_match(v.value, d.gold[k]) for r, d in zip(mr.calib, calib_docs)
+                    for k, v in r.vision.items() if not v.error]
+            mr.calibrator = Calibrator.fit(raw, gold)
+            mr.calibrator.save(Path("models") / f"vision_calibration_{spec.id.replace('/', '__')}.pkl")
+            print(f"  calibrated on {len(raw)} train fields (raw accuracy {sum(gold) / max(1, len(gold)):.3f})")
+            mr.stopped = vision_pass(stage, test_docs, t1, mr.test)
+        mr.calls, mr.cache_hits = stage.stats.calls, stage.stats.cache_hits
+        if mr.stopped:
+            done = len(mr.calib) + len(mr.test)
+            mr.remaining_calls = needs_call(stage, calib_docs + test_docs, t1)
+            print(f"  STOPPED ({mr.stopped}: {stage.stats.last_error}). Done {done} forms; "
+                  f"{mr.remaining_calls} calls still needed. Everything finished is cached: rerun to resume.")
+        else:
+            print(f"  calls made {mr.calls}, cache hits {mr.cache_hits}")
+
+    finished = {m: r for m, r in results.items() if not r.stopped}
+    all_rows: list[dict] = []
+    chosen: dict[str, dict | None] = {}
+    golds = [d.gold for d in test_docs]
+    for model_id, mr in finished.items():
+        cal_runs = calibrate_runs(mr.test, mr.calibrator)
+        raw = [v.raw["raw_confidence"] for r in mr.test for v in r.vision.values() if not v.error]
+        calc = [v.confidence for r in cal_runs for v in r.vision.values() if not v.error]
+        ok = [values_match(v.value, d.gold[k]) for r, d in zip(mr.test, test_docs)
+              for k, v in r.vision.items() if not v.error]
+        mr.ece_raw, mr.ece_cal = expected_calibration_error(raw, ok), expected_calibration_error(calc, ok)
+        rows = sweep(cal_runs, golds, t1, vcfg, model_id)
+        pick = choose_threshold(rows, cfg.accuracy_floor_f1)
+        chosen[model_id] = pick
+        for r in rows:
+            r.update(calls_made=mr.calls, cache_hits=mr.cache_hits,
+                     meets_floor=r["accepted_accuracy"] is not None and r["accepted_accuracy"] >= cfg.accuracy_floor_f1,
+                     chosen=pick is not None and r is pick)
+        all_rows += rows
+        mr.test = cal_runs
+
+    if not finished:
+        print("\nNo model finished, so there is nothing to compare yet. Rerun after the limit resets.")
+        return
+
+    winner = choose_model(chosen)
+    print(f"\n{'model':26} {'thr':>5} {'acc':>6} {'%human':>7} {'₹/doc':>7} {'₹/correct':>9} "
+          f"{'calls':>5} {'cached':>6}  ECE raw->cal")
+    for model_id, mr in finished.items():
+        c = chosen[model_id]
+        if c:
+            print(f"{model_id:26} {c['stage2_threshold']:5.2f} {c['accepted_accuracy']:6.3f} "
+                  f"{100 * c['pct_human']:6.1f}% {c['total_inr_per_doc']:7.2f} {c['inr_per_correct_doc']:9.2f} "
+                  f"{mr.calls:5d} {mr.cache_hits:6d}  {mr.ece_raw:.3f}->{mr.ece_cal:.3f}")
+        else:
+            print(f"{model_id:26}  no threshold reaches the {cfg.accuracy_floor_f1} floor  "
+                  f"(calls {mr.calls}, cached {mr.cache_hits})")
+    print(f"\nChosen: {winner} at Stage 2 threshold {chosen[winner]['stage2_threshold']}" if winner
+          else "\nChosen: none: no model keeps machine-accepted accuracy at or above the floor.")
+
+    REPORTS.mkdir(exist_ok=True)
+    csv_path, png_path = REPORTS / "cascade_results.csv", REPORTS / "cost_vs_accuracy.png"
+    with open(csv_path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(all_rows[0]))
+        w.writeheader()
+        w.writerows(all_rows)
+    plot(all_rows, chosen, cfg.accuracy_floor_f1, png_path)
+    print(f"Saved {csv_path} and {png_path}")
+
+    if not args.no_db_write:
+        with psycopg.connect(os.getenv("DATABASE_URL", DEFAULT_URL)) as conn:
+            n = 0
+            for d in test_docs:
+                if d.run.readable:
+                    n += save_attempts(conn, d.id, list(d.run.ocr.values()), t1, {"run_id": run_id, "eval": "cascade"})
+            for model_id, mr in finished.items():
+                t2 = chosen[model_id]["stage2_threshold"] if chosen[model_id] else cfg.threshold
+                for d, run in zip(test_docs, mr.test):
+                    n += save_attempts(conn, d.id, list(run.vision.values()), t2,
+                                       {"run_id": run_id, "eval": "cascade", "stage2_threshold": t2})
+            conn.commit()
+        print(f"Wrote {n} rows to extraction_attempts (run_id {run_id}).")
+
+    if not args.no_mlflow:
+        import mlflow
+
+        mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "sqlite:///mlflow.db"))
+        mlflow.set_experiment("formlens-cascade")
+        for model_id, mr in finished.items():
+            with mlflow.start_run(run_name=f"cascade-{model_id}-{run_id}"):
+                mlflow.log_params({"model": model_id, "ocr_threshold": t1, "calibration_forms": n_cal,
+                                   "run_id": run_id, "chosen_overall": model_id == winner})
+                mlflow.log_metrics({"calls_made": mr.calls, "cache_hits": mr.cache_hits,
+                                    "ece_raw": mr.ece_raw, "ece_calibrated": mr.ece_cal})
+                if (c := chosen[model_id]):
+                    mlflow.log_metrics({k: c[k] for k in ("stage2_threshold", "accepted_accuracy", "pct_human",
+                                                         "total_inr_per_doc", "inr_per_correct_doc")})
+                mlflow.log_artifact(str(csv_path))
+                mlflow.log_artifact(str(png_path))
+        print("Logged to MLflow (experiment formlens-cascade).")
+
+    stopped = {m: r for m, r in results.items() if r.stopped}
+    if stopped:
+        print("\nNot finished (rerun tomorrow to resume from the cache):")
+        for m, r in stopped.items():
+            print(f"  {m}: {r.remaining_calls} calls still needed ({r.stopped})")
+
+
+if __name__ == "__main__":
+    main()
