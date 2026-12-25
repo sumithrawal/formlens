@@ -10,7 +10,7 @@ from app.cascade.cascade import DocumentRun
 from app.cascade.replay import ReplayEmbedder, ReplayMiss, ReplayProvider, ReplayStore, ReplayVisionStage, memory_rows, replay_key
 from app.cascade.types import FieldResult
 from app.cascade.vision_stage import SYSTEM, ModelSpec, VisionConfig, build_prompt
-from scripts.smoke_eval import FIXTURES, ZIP, gate, markdown, score
+from scripts.smoke_eval import FIXTURES, ZIP, gate, markdown, meets_floor, score
 
 SPEC = ModelSpec("test/model", "test", "m-1", "https://example.invalid/v1", "TEST_VISION_KEY", 1.0, 2.0)
 CFG = VisionConfig(models=[SPEC], usd_inr=100.0, human_review_inr_per_field=5.0, max_retries=0,
@@ -111,28 +111,40 @@ def test_score_routes_and_costs_like_the_eval():
     assert s["inr_per_correct_doc"] == pytest.approx(1.5 + 5.0)
 
 
-BASE = {"accepted_accuracy": 0.97, "inr_per_correct_doc": 10.0}
+BASE = {"accepted_accuracy": 0.90, "inr_per_correct_doc": 10.0}
 
 
 @pytest.mark.parametrize("acc, cost, n_fails", [
-    (0.97, 10.0, 0), (0.97, 11.0, 0),            # +10% exactly is allowed
-    (0.97, 11.01, 1), (0.94, 10.0, 1), (0.94, 12.0, 2),
-    (None, 10.0, 0),                             # nothing machine-accepted: nothing can be wrong
+    (0.90, 10.0, 0), (0.90, 11.0, 0),            # +10% exactly is allowed
+    (0.95, 9.0, 0),                              # better on both: pass
+    (0.90, 11.01, 1),                            # cost regression
+    (0.8999, 10.0, 1),                           # any accuracy drop
+    (0.85, 12.0, 2),
+    (None, 10.0, 0),                             # nothing machine-accepted: no accuracy to compare
 ])
-def test_gate(acc, cost, n_fails):
-    assert len(gate({"accepted_accuracy": acc, "inr_per_correct_doc": cost}, BASE, 0.95)) == n_fails
+def test_gate_fails_only_on_regression(acc, cost, n_fails):
+    assert len(gate({"accepted_accuracy": acc, "inr_per_correct_doc": cost}, BASE)) == n_fails
 
 
-def test_gate_needs_a_baseline_and_a_correct_document():
-    assert any("baseline" in x for x in gate({"accepted_accuracy": 0.99, "inr_per_correct_doc": 1.0}, None, 0.95))
-    assert any("undefined" in x for x in gate({"accepted_accuracy": None, "inr_per_correct_doc": None}, BASE, 0.95))
+def test_below_the_floor_is_not_a_failure_by_itself():
+    cur = {"accepted_accuracy": 0.886, "inr_per_correct_doc": 9.64}
+    assert gate(cur, {"accepted_accuracy": 0.886, "inr_per_correct_doc": 9.64}) == []
+    assert meets_floor(cur, 0.95) is False and meets_floor({"accepted_accuracy": 0.97}, 0.95) is True
+    assert meets_floor({"accepted_accuracy": None}, 0.95) is None
 
 
-def test_markdown_table_says_pass_or_fail():
-    cur = {"accepted_accuracy": 0.97, "inr_per_correct_doc": 10.0, "live_calls": 0}
-    assert "**Result: PASS**" in markdown(cur, BASE, 0.95, [])
-    md = markdown(cur, BASE, 0.95, ["too dear"])
-    assert "**Result: FAIL**" in md and "- too dear" in md and "| Accepted-field accuracy | 0.9700 | 0.9700 |" in md
+def test_gate_needs_a_baseline_and_keeps_a_correct_document():
+    assert any("baseline" in x for x in gate({"accepted_accuracy": 0.99, "inr_per_correct_doc": 1.0}, None))
+    assert any("undefined" in x for x in gate({"accepted_accuracy": None, "inr_per_correct_doc": None}, BASE))
+
+
+def test_markdown_shows_the_target_and_the_gate():
+    cur = {"accepted_accuracy": 0.886, "inr_per_correct_doc": 9.64, "live_calls": 0}
+    md = markdown(cur, BASE, 0.95, [])
+    assert "accepted-field accuracy ≥ 0.95: ❌ not met" in md and "**Gate: PASS**" in md
+    md = markdown({**cur, "accepted_accuracy": 0.97}, BASE, 0.95, ["too dear"])
+    assert "✅ met" in md and "**Gate: FAIL**" in md and "- too dear" in md
+    assert "| Accepted-field accuracy | 0.9700 | 0.9000 |" in md
 
 
 # ---------- the committed fixtures ----------

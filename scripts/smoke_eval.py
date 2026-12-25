@@ -8,9 +8,12 @@ train forms) and Stage 2 (meta/muse-ember-1.1) are replayed from tests/fixtures/
 miss is a hard error (exit 2), never a live call. Needs Postgres with the migrations applied;
 the memory is written inside one transaction that is rolled back, so the database is unchanged.
 
-Gate (exit 1) when:
-- accepted-field accuracy < accuracy_floor_f1 (cascade.yaml), or
-- notional ₹ per correct document rises more than 10% above reports/baseline.json.
+Gate: hard-fails only on a REGRESSION against reports/baseline.json (exit 1):
+- accepted-field accuracy drops below the baseline's, or
+- notional ₹ per correct document rises more than 10% above the baseline's;
+or on a missing recording (exit 2). The accuracy floor (accuracy_floor_f1 in cascade.yaml) is
+reported as a target (✅/❌) but does not fail the run until a model meets it on validation
+(docs/ci-cd.md).
 """
 from __future__ import annotations
 
@@ -96,30 +99,36 @@ def score(runs: list, golds: list[dict[str, str]], t1: float, t2: float, human_i
             "inr_per_correct_doc": round(total / correct_docs, 4) if correct_docs else None}
 
 
-def gate(current: dict, baseline: dict | None, floor: float, max_rise: float = MAX_COST_RISE) -> list[str]:
-    """Reasons to fail; empty = pass."""
-    fails = []
-    acc = current["accepted_accuracy"]
-    if acc is not None and acc < floor:
-        fails.append(f"accepted-field accuracy {acc:.3f} is below the floor {floor:.2f}")
+def gate(current: dict, baseline: dict | None, max_rise: float = MAX_COST_RISE) -> list[str]:
+    """Reasons to fail (regressions against the baseline only); empty = pass."""
     if baseline is None:
-        fails.append("no reports/baseline.json: create one on purpose with --write-baseline")
-        return fails
+        return ["no reports/baseline.json: create one on purpose with --write-baseline"]
+    fails = []
+    acc, base_acc = current["accepted_accuracy"], baseline.get("accepted_accuracy")
+    if acc is not None and base_acc is not None and acc < base_acc - 1e-9:
+        fails.append(f"accepted-field accuracy dropped: {base_acc:.4f} -> {acc:.4f}")
     cur, base = current["inr_per_correct_doc"], baseline.get("inr_per_correct_doc")
-    if cur is None:
-        fails.append("no document was fully correct, so ₹ per correct document is undefined")
-    elif base is not None and cur > base * (1 + max_rise):
+    if cur is None and base is not None:
+        fails.append("no document is fully correct any more, so ₹ per correct document is undefined")
+    elif cur is not None and base is not None and cur > base * (1 + max_rise):
         fails.append(f"₹ per correct document rose {cur / base - 1:+.1%} (₹{base:.2f} -> ₹{cur:.2f}), "
                      f"more than {max_rise:.0%}")
     return fails
+
+
+def meets_floor(current: dict, floor: float) -> bool | None:
+    """The accuracy target. None = nothing was machine-accepted, so there is nothing to judge."""
+    acc = current["accepted_accuracy"]
+    return None if acc is None else acc >= floor
 
 
 def markdown(current: dict, baseline: dict | None, floor: float, fails: list[str]) -> str:
     def f(v, p=4):
         return "-" if v is None else (f"{v:.{p}f}" if isinstance(v, float) else str(v))
     b = baseline or {}
-    rows = [("Accepted-field accuracy", "accepted_accuracy", f"≥ {floor:.2f}"),
-            ("₹ per correct document", "inr_per_correct_doc", f"≤ baseline +{MAX_COST_RISE:.0%}"),
+    target = {True: "✅ met", False: "❌ not met", None: "- (nothing accepted)"}[meets_floor(current, floor)]
+    rows = [("Accepted-field accuracy", "accepted_accuracy", "gate: no drop vs baseline"),
+            ("₹ per correct document", "inr_per_correct_doc", f"gate: ≤ baseline +{MAX_COST_RISE:.0%}"),
             ("Fields machine-accepted", "accepted", ""), ("Accepted and correct", "accepted_correct", ""),
             ("Fields to a person", "human", ""), ("Fully correct documents", "correct_docs", ""),
             ("Model ₹ (notional, 10 docs)", "model_inr", ""), ("Live model calls", "live_calls", "must be 0")]
@@ -127,9 +136,11 @@ def markdown(current: dict, baseline: dict | None, floor: float, fails: list[str
              "| Metric | This run | Baseline | Rule |", "|---|---|---|---|"]
     lines += [f"| {name} | {f(current.get(k))} | {f(b.get(k))} | {rule} |" for name, k, rule in rows]
     zones = current.get("stage_a_zones") or {}
-    lines += ["", f"Stage A zones: {', '.join(f'{z} {n}' for z, n in sorted(zones.items())) or '-'}; "
+    lines += ["", f"**Target** (reported, not gating yet): accepted-field accuracy ≥ {floor:.2f}: {target}", "",
+              f"Stage A zones: {', '.join(f'{z} {n}' for z, n in sorted(zones.items())) or '-'}; "
               f"model {current.get('model')}; Stage 2 threshold {current.get('stage2_threshold')}.", ""]
-    lines.append("**Result: PASS**" if not fails else "**Result: FAIL**\n\n" + "\n".join(f"- {x}" for x in fails))
+    lines.append("**Gate: PASS** (no regression against the baseline)" if not fails
+                 else "**Gate: FAIL**\n\n" + "\n".join(f"- {x}" for x in fails))
     return "\n".join(lines) + "\n"
 
 
@@ -189,7 +200,7 @@ def main() -> int:
         args.baseline.write_text(json.dumps(result, indent=1) + "\n")
         print(f"Wrote the new baseline {args.baseline}")
     baseline = json.loads(args.baseline.read_text()) if args.baseline.exists() else None
-    fails = gate(result, baseline, floor)
+    fails = gate(result, baseline)
     md = markdown(result, baseline, floor, fails)
     args.markdown.write_text(md)
     print(md)

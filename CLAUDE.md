@@ -37,7 +37,8 @@ Cost-aware extraction cascade (branch `cascade`): read the design before changin
   back to the caller's fields). Robustness: `python -m scripts.run_robustness_eval`.
 - CI/CD: `docs/ci-cd.md`. `.github/workflows/ci.yml` (lint -> test -> eval-gate), `cd.yml` (image to
   ghcr.io). Eval gate `python -m scripts.smoke_eval` replays `tests/fixtures/recorded/` (a miss is an
-  error, never a live call); baseline `reports/baseline.json`, changed only on purpose
+  error, never a live call); fails only on regression vs baseline `reports/baseline.json` (floor 0.95 = reported target),
+  baseline changed only on purpose
   (`scripts/record_smoke_fixtures.py` then `--write-baseline`). Lint: `ruff check .`. Install with
   `-c constraints.txt`; Stage A models are in `requirements-stage-a.txt`.
 - Not built yet: a production (non-eval) cascade runner.
