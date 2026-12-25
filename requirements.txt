@@ -1,8 +1,5 @@
-fastapi
-uvicorn
-psycopg[binary]
-httpx
-python-multipart
-pillow
+# Everything for development, tests and evals. Install with: pip install -r requirements.txt -c constraints.txt
+-r requirements-api.txt
 pytest
 mlflow
+matplotlib

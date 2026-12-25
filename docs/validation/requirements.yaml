@@ -1,0 +1,223 @@
+# FormLens requirements: the single source for docs/validation/requirements.md and traceability.md.
+# Regenerate both with: python -m scripts.build_validation_docs --junit <pytest junit xml>
+# Validation-style documentation, not a GAMP 5 / Part 11 compliance claim.
+#
+# kind: function (a behaviour that tests check) | performance (a measured target; evidence, not a unit test)
+# tests: pytest node ids (file::function); a parametrised test passes only if every case passed.
+requirements:
+  - id: R1
+    title: Threshold chosen only against the accuracy floor, on validation
+    text: >-
+      A Stage 2 confidence threshold (and model) is chosen only if machine-accepted fields reach the
+      accuracy floor (0.95) on the validation forms. The test split never influences a choice; with
+      no qualifying threshold, none is chosen.
+    kind: function
+    tests:
+      - tests/test_cascade_eval.py::test_choose_threshold_edges
+      - tests/test_cascade_eval.py::test_threshold_comes_from_validation_rows_only
+      - tests/test_cascade_eval.py::test_no_validation_threshold_means_no_pick
+      - tests/test_cascade_eval.py::test_test_numbers_affect_neither_threshold_nor_winner
+      - tests/test_vision_stage.py::test_choose_threshold_and_model
+    evidence: [reports/eval_matrix.md, reports/cascade_results.csv]
+
+  - id: R2
+    title: Machine-accepted accuracy at least 0.95 (performance target)
+    text: >-
+      Fields accepted without a person are correct at least 95% of the time against the official
+      FUNSD gold, on validation (to choose) and test (to report).
+    kind: performance
+    tests: []
+    evidence: [reports/eval_matrix.md]
+    status: >-
+      NOT MET. Best validation accuracy 0.927 (threshold 0.85); test 0.921. Audited gold gives 0.989 /
+      0.976 but is biased upward and decides nothing. A re-run of the same calls gave 0.949 (consistency).
+
+  - id: R3
+    title: Uncertain or failed fields go to a person
+    text: >-
+      A field whose calibrated confidence is below the threshold, whose reading failed (error, bad
+      JSON, rate limit, missing answer), or whose page is unreadable is routed to a person, never guessed.
+    kind: function
+    tests:
+      - tests/test_cascade.py::test_is_resolved
+      - tests/test_vision_stage.py::test_invalid_json_twice_goes_to_human
+      - tests/test_vision_stage.py::test_persistent_429_marks_rate_limited_and_goes_to_human
+      - tests/test_vision_stage.py::test_200_without_an_answer_goes_to_human
+      - tests/test_vision_stage.py::test_field_missing_from_answer
+      - tests/test_stage_a.py::test_unreadable_page_skips_stage_a_and_ocr
+      - tests/test_replay_smoke.py::test_score_routes_and_costs_like_the_eval
+      - tests/test_review_api.py::test_unreadable_page_sends_every_field_to_a_person
+    evidence: [reports/eval_matrix.md]
+
+  - id: R4
+    title: A low-confidence value is never presented or stored as final
+    text: >-
+      The API returns a below-threshold value only as a suggestion. A field becomes final only by
+      machine acceptance at or above the threshold, or by a review that names the reviewer. The
+      database refuses an accepted attempt with no value or with an error.
+    kind: function
+    tests:
+      - tests/test_review_api.py::test_low_confidence_value_is_never_returned_as_final
+      - tests/test_review_api.py::test_review_needs_a_named_reviewer
+      - tests/test_review_api.py::test_person_confirms_or_corrects_and_the_document_is_done
+      - tests/test_migrations.py::test_accepting_an_empty_value_rejected
+      - tests/test_skill.py::test_examples_have_the_shape_the_api_returns
+      - tests/test_skill.py::test_grader_catches_rule_breaks
+    evidence: [docs/reviewer-guide.md, skills/form-extraction-review/SKILL.md]
+
+  - id: R5
+    title: Audit trail for every attempt
+    text: >-
+      Every stage answer and every human review is stored as its own append-only row in
+      extraction_attempts, with value, calibrated confidence, the routing decision at the time, cost,
+      model and error. Invalid rows (confidence outside 0-1, negative cost, unknown stage, missing
+      document) are refused by the database. The final value is the newest accepted attempt.
+    kind: function
+    tests:
+      - tests/test_ocr_stage.py::test_stage_results_are_stored_as_valid_rows
+      - tests/test_review_api.py::test_every_attempt_and_review_is_kept_append_only
+      - tests/test_migrations.py::test_final_fields_picks_latest_accepted_attempt
+      - tests/test_migrations.py::test_confidence_above_one_rejected
+      - tests/test_migrations.py::test_negative_cost_rejected
+      - tests/test_migrations.py::test_unknown_stage_rejected
+      - tests/test_migrations.py::test_attempt_for_missing_document_rejected
+    evidence: [db/migrations/002_cascade_tables.sql]
+
+  - id: R6
+    title: No live model calls in CI
+    text: >-
+      CI never calls a paid model and needs no secret. The eval gate replays recorded Stage 2
+      answers; a missing or changed recording is a hard error (exit 2), never a live call. Unit tests
+      use a mock transport.
+    kind: function
+    tests:
+      - tests/test_replay_smoke.py::test_replay_answers_from_the_recording_without_a_call
+      - tests/test_replay_smoke.py::test_a_changed_field_list_is_a_hard_miss
+      - tests/test_replay_smoke.py::test_an_unbound_page_is_a_hard_miss
+      - tests/test_replay_smoke.py::test_replay_never_writes_and_never_calls
+      - tests/test_replay_smoke.py::test_committed_fixtures_are_complete
+      - tests/test_vision_stage.py::test_missing_key_makes_no_call
+    evidence: [.github/workflows/ci.yml, "CI eval-gate job: live_calls 0 in reports/smoke.json"]
+
+  - id: R7
+    title: Secrets are never logged or stored
+    text: >-
+      API keys come only from the environment or .env. They never appear in error messages, the
+      response cache, MLflow params or printed output, and are never committed.
+    kind: function
+    tests:
+      - tests/test_providers.py::test_error_detail_never_carries_a_key
+      - tests/test_vision_stage.py::test_key_echoed_by_the_server_is_not_kept
+      - tests/test_eval_and_openai.py::test_openai_errors_do_not_leak_the_key
+      - tests/test_cascade_eval.py::test_load_dotenv_keeps_existing_values_and_prints_nothing
+      - tests/test_tracking.py::test_params_never_contain_a_secret
+    evidence: ["gitleaks v8.30.1 over the full history (2026-12-25): 11 findings, all SHA-256 cache keys; .env never committed"]
+
+  - id: R8
+    title: Database migrations are reproducible
+    text: >-
+      Plain-SQL migrations build the schema from an empty database in order. A re-run applies
+      nothing, an edited applied migration is refused, and a failing migration leaves nothing behind.
+    kind: function
+    tests:
+      - tests/test_migrations.py::test_rerun_applies_nothing
+      - tests/test_migrations.py::test_edited_migration_is_refused
+      - tests/test_migrations.py::test_failed_migration_leaves_nothing_behind
+    evidence: [db/migrations/, "CI test job (fresh pgvector/pgvector:pg16 service)"]
+
+  - id: R9
+    title: Thresholds act on calibrated, versioned confidences
+    text: >-
+      Routing uses calibrated confidences. Calibrators are monotonic, versioned in the MLflow
+      registry and loaded by the "champion" alias; CI replays the same maps exactly.
+    kind: function
+    tests:
+      - tests/test_calibration.py::test_fit_is_monotonic_bounded_and_reduces_error
+      - tests/test_calibration.py::test_save_and_load_give_identical_predictions
+      - tests/test_replay_smoke.py::test_points_calibrator_matches_isotonic_everywhere
+      - tests/test_ocr_stage.py::test_calibrator_is_applied
+      - tests/test_cascade_eval.py::test_calibrate_runs_maps_raw_and_leaves_failures_at_zero
+      - tests/test_tracking.py::test_register_moves_champion_and_load_uses_it
+      - tests/test_tracking.py::test_missing_champion_is_a_clear_error
+    evidence: ["reports/eval_matrix.md (ECE column)", docs/mlflow.md]
+
+  - id: R10
+    title: No unnoticed regression
+    text: >-
+      A change that lowers accepted-field accuracy, or raises cost per correct document by more than
+      10%, against the committed baseline fails CI. The baseline changes only on purpose.
+    kind: function
+    tests:
+      - tests/test_replay_smoke.py::test_gate_fails_only_on_regression
+      - tests/test_replay_smoke.py::test_below_the_floor_is_not_a_failure_by_itself
+      - tests/test_replay_smoke.py::test_gate_needs_a_baseline_and_keeps_a_correct_document
+      - tests/test_replay_smoke.py::test_smoke_run_reproduces_the_baseline
+    evidence: [reports/baseline.json, docs/validation/changelog.md]
+
+  - id: R11
+    title: Values are compared one way, without false matches
+    text: >-
+      Correctness is decided by one normaliser. Formatting differences (spaces, case, thousands
+      separators) match; different numbers, decimal points vs commas, and different dates never do.
+    kind: function
+    tests:
+      - tests/test_normalize.py::test_values_match
+      - tests/test_normalize.py::test_class_b_rules_match
+      - tests/test_normalize.py::test_class_b_rules_create_no_false_matches
+    evidence: [app/cascade/normalize.py]
+
+  - id: R12
+    title: Every reported number is traceable
+    text: >-
+      Each eval run records model, all thresholds, normaliser version, calibration versions, git SHA,
+      dataset checksum and split; the eval matrix is built from those runs, not from files.
+    kind: function
+    tests:
+      - tests/test_tracking.py::test_common_params_carry_everything_needed_to_trace_a_number
+      - tests/test_tracking.py::test_parent_and_nested_children_with_matrix_tags
+      - tests/test_tracking.py::test_logged_dataset_checksum_is_the_one_the_loader_verifies
+      - tests/test_tracking.py::test_matrix_rows_in_order_with_derived_cells
+    evidence: ["reports/eval_matrix.csv (run id and git SHA per row)", docs/mlflow.md]
+
+  - id: R13
+    title: Unreadable or invalid input is caught before reading
+    text: >-
+      Files that are not images are refused; pages too blurred to read are marked unreadable
+      (no reading is attempted); tilted pages are straightened.
+    kind: function
+    tests:
+      - tests/test_preprocess_stage.py::test_sharp_page_is_readable_and_blurred_page_is_not
+      - tests/test_preprocess_stage.py::test_not_an_image_is_rejected
+      - tests/test_preprocess_stage.py::test_deskew_finds_the_tilt
+      - tests/test_api.py::test_bad_upload_is_rejected
+    evidence: [app/cascade/preprocess.py]
+
+  - id: R14
+    title: Template memory never changes a value and fails safe
+    text: >-
+      Stage A only decides which fields to read. Any problem (empty memory, bad pick, error) falls
+      back to the caller's field list; only confirmed templates are used.
+    kind: function
+    tests:
+      - tests/test_stage_a.py::test_stage_a_problems_fall_back_to_todays_flow
+      - tests/test_stage_a.py::test_partial_without_a_valid_pick_falls_back_to_todays_flow
+      - tests/test_stage_a.py::test_without_memory_the_cascade_is_unchanged
+      - tests/test_stage_a.py::test_template_memory_fields_reads_only_confirmed_templates
+    evidence: [reports/robustness_results.csv]
+
+  - id: R15
+    title: The agent skill follows the review rule
+    text: >-
+      The form-extraction-review skill never marks a low-confidence field final, never records a
+      review without a person's name, and explains why each open field needs review. Its five eval
+      cases have a deterministic grader.
+    kind: function
+    tests:
+      - tests/test_skill.py::test_skill_has_frontmatter_and_the_hard_rule
+      - tests/test_skill.py::test_five_cases_and_every_reference_answer_passes
+      - tests/test_skill.py::test_grader_catches_rule_breaks
+    evidence: [skills/form-extraction-review/evals/cases.json]
+    status: >-
+      Grader and reference answers tested in CI. Run manually once (2026-12-25) by a fresh agent that saw
+      only SKILL.md, the examples and the case inputs: 5 of 5 cases pass. One run of 5 cases is weak
+      evidence; it is not repeated in CI.

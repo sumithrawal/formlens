@@ -1,0 +1,43 @@
+{
+ "stem": "86079776_9777",
+ "model": "meta/muse-ember-1.1",
+ "fields_asked": [
+  "date_time"
+ ],
+ "responses": [
+  {
+   "attempt": 0,
+   "key": "2caa3c0f6a199919ef2dacd9db209e41fa94426740f7f5c82cc78ec13afa69f4",
+   "response": {
+    "id": "chatcmpl-01a2abcd-9607-76fb-9be6-6ef9c00ae11b",
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+       "content": "{\"date_time\": {\"value\": \"10/30/98 1:46 PM\", \"confidence\": 0.99}}",
+       "refusal": null,
+       "role": "assistant"
+      },
+      "logprobs": null
+     }
+    ],
+    "created": 1798178706,
+    "model": "muse-ember-1.1",
+    "service_tier": "default",
+    "object": "chat.completion",
+    "usage": {
+     "completion_tokens": 365,
+     "prompt_tokens": 1177,
+     "total_tokens": 1542,
+     "completion_tokens_details": {
+      "reasoning_tokens": 331
+     },
+     "prompt_tokens_details": {
+      "cached_tokens": 0
+     }
+    }
+   }
+  }
+ ]
+}

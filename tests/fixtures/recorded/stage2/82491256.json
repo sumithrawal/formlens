@@ -1,0 +1,49 @@
+{
+ "stem": "82491256",
+ "model": "meta/muse-ember-1.1",
+ "fields_asked": [
+  "case_name",
+  "court",
+  "lorillard_entities",
+  "date_filed",
+  "date_served",
+  "case_type",
+  "plaintiff_counsel"
+ ],
+ "responses": [
+  {
+   "attempt": 0,
+   "key": "c62e605eaf3aa843908cf1abfe3d1b6972dbee444fb4bc4267516298f3953c0e",
+   "response": {
+    "id": "chatcmpl-01a2abcb-aeab-73c6-adc8-74057bc91e24",
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+       "content": "{\"case_name\":{\"value\":\"Wanda G. Robinson and Carroll Robinson v. Raybestos-Manhattan, et al.\",\"confidence\":0.99},\"court\":{\"value\":\"San Francisco Superior Court - No. 996378\",\"confidence\":0.99},\"lorillard_entities\":{\"value\":\"Lorillard Tobacco Company\",\"confidence\":0.99},\"date_filed\":{\"value\":\"July 23, 1998\",\"confidence\":0.99},\"date_served\":{\"value\":\"August 3, 1998\",\"confidence\":0.99},\"case_type\":{\"value\":\"Asbestos\",\"confidence\":0.99},\"plaintiff_counsel\":{\"value\":\"Wartnick, Chaber, Harowitz, Smith& Tigerman\\nMadelyn J. Chaber\\n101 California Street, Suite 2200\\nSan Francisco, California 94111\\n415/986-5566\",\"confidence\":0.92}}",
+       "refusal": null,
+       "role": "assistant"
+      },
+      "logprobs": null
+     }
+    ],
+    "created": 1798178582,
+    "model": "muse-ember-1.1",
+    "service_tier": "default",
+    "object": "chat.completion",
+    "usage": {
+     "completion_tokens": 1653,
+     "prompt_tokens": 1636,
+     "total_tokens": 3289,
+     "completion_tokens_details": {
+      "reasoning_tokens": 1464
+     },
+     "prompt_tokens_details": {
+      "cached_tokens": 0
+     }
+    }
+   }
+  }
+ ]
+}

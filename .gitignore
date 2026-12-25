@@ -7,3 +7,12 @@ mlflow.db
 mlruns/
 mlartifacts/
 .DS_Store
+data/funsd/
+models/
+data/cache/
+reports/smoke.json
+reports/smoke.md
+reports/ci/
+mlflow-ci.db
+mlruns/
+mlartifacts/

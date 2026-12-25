@@ -1,0 +1,5 @@
+embedding,split,reuse_threshold,partial_threshold,queries,queries_with_true_match,hit_rate_at_3,mrr,pct_reuse,pct_partial,pct_cold,reuse_decisions,correct_reuses,reuse_precision,assumed_stage2_inr_per_call,notional_saving_inr,chosen
+image,validation,0.0,0.0394,149,17,0.7647058823529411,0.7244164332399626,0.0,0.10738255033557047,0.8926174496644296,0,0,,0.1434,0.0,True
+image,test,0.0,0.0394,50,3,1.0,0.7777777777777778,0.0,0.1,0.9,0,0,,0.1434,0.0,True
+text,validation,0.0,0.0,149,17,0.7058823529411765,0.5652930279663353,0.0,0.0,1.0,0,0,,0.1434,0.0,False
+text,test,0.0,0.0,50,3,0.0,0.1388888888888889,0.0,0.0,1.0,0,0,,0.1434,0.0,False

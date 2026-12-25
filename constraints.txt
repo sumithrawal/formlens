@@ -1,0 +1,20 @@
+# Versions known to work together (pip freeze on the dev box, 2026-12-25). CI and the Docker image install
+# with `-c constraints.txt` so the smoke eval sees the same OpenCV / numpy as the box that recorded it.
+PyYAML==6.0.5
+fastapi==0.168.4
+httpx==0.29.0
+matplotlib==3.11.2
+mlflow==3.19.0
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+pillow==13.0.0
+psycopg-binary==3.3.10
+psycopg==3.3.10
+pydantic==2.14.4
+pytesseract==0.3.13
+pytest==9.2.0
+python-dotenv==1.2.4
+python-multipart==0.0.37
+ruff==0.17.8
+scikit-learn==1.10.0
+uvicorn==0.58.0

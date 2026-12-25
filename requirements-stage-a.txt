@@ -1,0 +1,6 @@
+# Stage A embedding models (CLIP ViT-B/32 + all-MiniLM-L6-v2 on CPU). Only the Stage A evals need
+# these (scripts.run_template_eval, scripts.run_robustness_eval); the API, tests and CI do not.
+# Install the CPU-only torch first, or pip pulls the multi-GB CUDA build:
+#   pip install --index-url https://download.pytorch.org/whl/cpu torch
+#   pip install -r requirements-stage-a.txt
+sentence-transformers

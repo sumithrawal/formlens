@@ -1,0 +1,48 @@
+{
+ "stem": "83594639",
+ "model": "meta/muse-ember-1.1",
+ "fields_asked": [
+  "date",
+  "to",
+  "from",
+  "company",
+  "fax_number",
+  "pages_including_cover_page"
+ ],
+ "responses": [
+  {
+   "attempt": 0,
+   "key": "1054ea0fd93b42edab6926f26b0afc54a8d1cc6ac9ffd2111ace4a3222a624b0",
+   "response": {
+    "id": "chatcmpl-01a2abcc-8875-7401-9110-050c7cee8be3",
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+       "content": "{\"date\":{\"value\":\"September 22, 1997\",\"confidence\":0.99},\"to\":{\"value\":\"Ron Milstein\",\"confidence\":0.98},\"from\":{\"value\":\"\\\"JJ\\\" Klein\",\"confidence\":0.97},\"company\":{\"value\":\"Lorillard\",\"confidence\":0.99},\"fax_number\":{\"value\":\"(910) 335-7707\",\"confidence\":0.99},\"pages_including_cover_page\":{\"value\":\"3\",\"confidence\":0.99}}",
+       "refusal": null,
+       "role": "assistant"
+      },
+      "logprobs": null
+     }
+    ],
+    "created": 1798178637,
+    "model": "muse-ember-1.1",
+    "service_tier": "default",
+    "object": "chat.completion",
+    "usage": {
+     "completion_tokens": 1083,
+     "prompt_tokens": 1538,
+     "total_tokens": 2621,
+     "completion_tokens_details": {
+      "reasoning_tokens": 979
+     },
+     "prompt_tokens_details": {
+      "cached_tokens": 0
+     }
+    }
+   }
+  }
+ ]
+}

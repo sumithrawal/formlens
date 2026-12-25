@@ -1,0 +1,43 @@
+# Shared setup for the test and eval-gate jobs (a "composite action": several steps reused as one).
+name: FormLens setup
+description: Python + pip cache, Tesseract, project dependencies, and the FUNSD zip (checksum-verified, cached).
+runs:
+  using: composite
+  steps:
+    # Python 3.12 like the dev box. `cache: pip` saves ~/.cache/pip between runs, keyed on the
+    # requirement files, so unchanged dependencies download once instead of every run.
+    - uses: actions/setup-python@v7
+      with:
+        python-version: "3.12"
+        cache: pip
+        cache-dependency-path: |
+          requirements*.txt
+          constraints.txt
+
+    # Stage 1's OCR engine. ubuntu-24.04 ships Tesseract 5.3.4, the same version that recorded the baseline.
+    - name: Install Tesseract
+      shell: bash
+      run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr && tesseract --version | head -1
+
+    # Exact versions from constraints.txt, so CI runs the same OpenCV / numpy as the dev box.
+    - name: Install Python dependencies
+      shell: bash
+      run: pip install -r requirements.txt -c constraints.txt
+
+    # FUNSD is public but not in git. Cache it by its checksum: a changed file gets a new key.
+    - name: Restore FUNSD from cache
+      id: funsd
+      uses: actions/cache@v6
+      with:
+        path: data/funsd/dataset.zip
+        key: funsd-c31735649e4f441bcbb4fd0f379574f7520b42286e80b01d80b445649d54761f
+
+    # On a cache miss, download it. Either way, verify the checksum: a wrong file fails here, loudly.
+    - name: Fetch and verify FUNSD
+      shell: bash
+      run: |
+        if [ "${{ steps.funsd.outputs.cache-hit }}" != "true" ]; then
+          mkdir -p data/funsd
+          curl -fsSL --retry 3 -o data/funsd/dataset.zip https://guillaumejaume.github.io/FUNSD/dataset.zip
+        fi
+        echo "c31735649e4f441bcbb4fd0f379574f7520b42286e80b01d80b445649d54761f  data/funsd/dataset.zip" | sha256sum -c -

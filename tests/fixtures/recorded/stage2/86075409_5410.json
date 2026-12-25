@@ -1,0 +1,57 @@
+{
+ "stem": "86075409_5410",
+ "model": "meta/muse-ember-1.1",
+ "fields_asked": [
+  "from",
+  "to",
+  "cc",
+  "don_kisling",
+  "brand_s_applicable",
+  "media_type",
+  "media_name",
+  "coupon_issue_date",
+  "coupon_expiration_date",
+  "circulation",
+  "coupon_value",
+  "pack_and_or_carton",
+  "signature_of_initiator",
+  "code_assigned",
+  "est_redemption"
+ ],
+ "responses": [
+  {
+   "attempt": 0,
+   "key": "84005e264a86323258ee335142410168259587674b949d7489aa4fa521007631",
+   "response": {
+    "id": "chatcmpl-01a2abcd-903a-74a4-81dd-02a4dfa1f52f",
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+       "content": "{\"from\": {\"value\": \"Lynnette Stevens\", \"confidence\": 0.99}, \"to\": {\"value\": \"Kelli Scruggs\", \"confidence\": 0.99}, \"cc\": {\"value\": \"Vincent Losito George Baroody\", \"confidence\": 0.9}, \"don_kisling\": {\"value\": \"S. Tesh C. Hill\", \"confidence\": 0.7}, \"brand_s_applicable\": {\"value\": \"Newport Parent, Lights, & 120's\", \"confidence\": 0.95}, \"media_type\": {\"value\": \"Direct Mail\", \"confidence\": 0.99}, \"media_name\": {\"value\": \"Competitive 21 - 34 years\", \"confidence\": 0.95}, \"coupon_issue_date\": {\"value\": \"4/14/00\", \"confidence\": 0.98}, \"coupon_expiration_date\": {\"value\": \"9/30/00\", \"confidence\": 0.98}, \"circulation\": {\"value\": \"APPROX. 600,000\", \"confidence\": 0.95}, \"coupon_value\": {\"value\": \"$1.50 OFF\", \"confidence\": 0.97}, \"pack_and_or_carton\": {\"value\": \"PACK\", \"confidence\": 0.98}, \"signature_of_initiator\": {\"value\": \"Lynnette Kayen Stevens\", \"confidence\": 0.45}, \"code_assigned\": {\"value\": \"05787\", \"confidence\": 0.9}, \"est_redemption\": {\"value\": \"13%\", \"confidence\": 0.85}}",
+       "refusal": null,
+       "role": "assistant"
+      },
+      "logprobs": null
+     }
+    ],
+    "created": 1798178705,
+    "model": "muse-ember-1.1",
+    "service_tier": "default",
+    "object": "chat.completion",
+    "usage": {
+     "completion_tokens": 3281,
+     "prompt_tokens": 2253,
+     "total_tokens": 5534,
+     "completion_tokens_details": {
+      "reasoning_tokens": 2931
+     },
+     "prompt_tokens_details": {
+      "cached_tokens": 0
+     }
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,48 @@
+{
+ "stem": "87332450",
+ "model": "meta/muse-ember-1.1",
+ "fields_asked": [
+  "advance_registration_fee",
+  "late_registration_fee",
+  "ground_transportation_round_trip",
+  "mail_to",
+  "telephone",
+  "fax"
+ ],
+ "responses": [
+  {
+   "attempt": 0,
+   "key": "0ce186fb179e31fe8d53cc962f0f0d60b192794753ee1dd87024ca6c2b7db6fb",
+   "response": {
+    "id": "chatcmpl-01a2abd0-693b-7313-841a-61f9d7b057f8",
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+       "content": "{\"advance_registration_fee\": {\"value\": \"$135.00\", \"confidence\": 0.99}, \"late_registration_fee\": {\"value\": \"$150.00\", \"confidence\": 0.99}, \"ground_transportation_round_trip\": {\"value\": \"$ 30.00\", \"confidence\": 0.95}, \"mail_to\": {\"value\": \"Dr. Phil P. Hunter\\nU. T. Tobacco Experiment Station\\nRoute 5 Box 113\\nGreeneville, TN 37743\", \"confidence\": 0.92}, \"telephone\": {\"value\": \"(615) 638-6532\", \"confidence\": 0.98}, \"fax\": {\"value\": \"(615) 638-6458\", \"confidence\": 0.98}}",
+       "refusal": null,
+       "role": "assistant"
+      },
+      "logprobs": null
+     }
+    ],
+    "created": 1798178891,
+    "model": "muse-ember-1.1",
+    "service_tier": "default",
+    "object": "chat.completion",
+    "usage": {
+     "completion_tokens": 2014,
+     "prompt_tokens": 1557,
+     "total_tokens": 3571,
+     "completion_tokens_details": {
+      "reasoning_tokens": 1847
+     },
+     "prompt_tokens_details": {
+      "cached_tokens": 0
+     }
+    }
+   }
+  }
+ ]
+}

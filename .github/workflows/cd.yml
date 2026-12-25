@@ -1,0 +1,51 @@
+# CD: every push to main builds the API image and pushes it to GitHub Container Registry.
+# The box then pulls it (scripts/deploy.sh): GitHub never needs a way into the box.
+name: CD
+
+on:
+  push:
+    branches: [main]
+
+# One build at a time for main; a newer push waits rather than racing the older one to :latest.
+concurrency:
+  group: cd-main
+  cancel-in-progress: false
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write                # lets the built-in GITHUB_TOKEN push to ghcr.io (no stored secret)
+    steps:
+      - uses: actions/checkout@v7
+
+      # Buildx = Docker's builder; needed for the layer cache below.
+      - uses: docker/setup-buildx-action@v4
+
+      # Log in to ghcr.io as this workflow, with the short-lived token GitHub creates per run.
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Two tags: the exact commit (immutable, for rollback) and latest (what the box deploys).
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/sumithrawal/formlens
+          tags: |
+            type=raw,value=${{ github.sha }}
+            type=raw,value=latest
+
+      # Build from the Dockerfile and push. Layers are cached in GitHub Actions' cache, so a
+      # code-only change skips the slow apt / pip layers.
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

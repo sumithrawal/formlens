@@ -1,0 +1,25 @@
+# FUNSD gold-value errata, audited 2026-12-25 against the scans. Only fields where the model DISAGREED with the
+# official gold and was machine-accepted (Stage 2 >= 0.85; validation train forms 61-100 and the 47 test forms) were
+# checked, so scores using this file are biased upward. kind: typo | wrong_link | ambiguous.
+split,form,field,official_gold,audited_gold,kind,evidence
+train,00851879,method,Verbal Phone (Means of communication),Verbal-Phone,ambiguous,Scan: 'Method Verbal-Phone' with '(Means of communication)' printed under the label; FUNSD links that printed text as part of the answer
+train,00920294,to,RJR IR - Suz /Art,RJR IR - Suzi/Art,typo,Scan reads 'RJR IR - Suzi/Art'; gold dropped the i
+train,00920294,mailfile_id,"3,","3,984",typo,"Scan reads '3,984'; gold is cut short at '3,'"
+train,01122115,circ_of_rod,24,24.7,typo,Scan reads '24.7'; gold is cut short at '24'
+train,01408099_01408101,project,306,N-306,typo,Scan reads 'N-306'; gold dropped the 'N-'
+train,12603270,new_balance,311.455,"311,455",typo,"Scan shows a comma, '311,455'; gold has a full stop"
+train,12825369,population,400.400,"400,400",typo,"Scan shows a comma, '400,400'; gold has a full stop"
+train,13149651,subject,Regulation of Smoking Public Places,Regulation of Smoking in Public Places,typo,Scan reads 'Regulation of Smoking in Public Places'; gold dropped 'in'
+train,71190280,warning,Exhibt 1(a) Statement A,Exhibit 1(a) Statement A,typo,Scan reads 'Exhibit 1(a) Statement A'; gold has 'Exhibt'
+train,71202511,recommended_supplier,Rabid was selected due to the critical timing of the project and the lack of availability of other suppliers,Rabid Research,wrong_link,Scan: 'Recommended Supplier: Rabid Research'; FUNSD links the field to the 'Reason(s) for Recommendation' sentence
+train,71341634,pay_to,COREMARK NTERNATIONAL,COREMARK INTERNATIONAL,typo,Scan reads 'COREMARK INTERNATIONAL'; gold has 'NTERNATIONAL'
+test,82573104,room,803E // Pages (including cover),803E,wrong_link,Scan: 'Room: 803E'; FUNSD joins the next line's '// Pages (including cover)' into the answer
+test,83553333_3334,date,1999 November,"November 12, 1999",typo,"Scan reads 'November 12, 1999'; gold is '1999 November' (day missing, words out of order)"
+test,83641919_1921,name_of_account_3,Clark Gas Emra 7- Eleven Southland Walmart Ultra Diamond Dairy Mart Mobil Oil ACA Amoco,Clark Gas Emra 7- Eleven Southland Walmart Ultra Diamond Dairy Mart Mobil Oil ACA Amoco,ambiguous,"'Name of Account' is a column header; gold is the whole column (8 accounts), the model gave only the first row 'Clark Gas'. Not credited"
+test,86075409_5410,pack_and_or_carton,"NV, NM, NY ND, DK, OR, RL, SD, WA, DC, WY $1. 50 OFF PACK",PACK,wrong_link,Scan: 'Pack and / or Carton? PACK'; FUNSD joins the geographical-area and coupon-value answers into it
+test,86263525,retention_recommendation_file_reorganized_and_re_labeled_by,/A,N/A,typo,Scan reads 'N/A'; gold is '/A'
+test,87086073,comments,This ethoxy substitued aromatic falls into class III.,This ethoxy substituted aromatic falls into class III.,typo,Scan reads 'substituted'; gold has 'substitued'
+test,87147607,terms,27407 NET 15 F. O. B. N/A VIA N/A,NET 15,wrong_link,Scan: 'TERMS NET 15'; FUNSD joins the zip code above and the F.O.B./VIA cells into it
+test,87332450,telephone,(615) ) 638- 5532,(615) 638-6532,typo,Scan reads '(615) 638-6532'; gold is '(615) ) 638- 5532'
+test,87428306,acute_cardiovascular,A221 is insoluble for this procedure. Reference BC30- 38,A221 is insoluble for this procedure. Reference BC30-88.,typo,Scan reads 'Reference BC30-88.'; gold ends 'BC30- 38'
+test,87528321,date,B-17-88,8-17-88,typo,Scan reads '8-17-88'; gold has 'B-17-88'

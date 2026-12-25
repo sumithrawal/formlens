@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from .db import get_conn
 from .extractor import get_extractor
 from .preprocess import BadImage, clean_image
+from .review import router as review_router
 from .validation import check_field_definitions, validate_answers
 
 UPLOAD_DIR = Path("uploads")
@@ -20,6 +21,7 @@ UPLOAD_DIR.mkdir(exist_ok=True)
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 app = FastAPI(title="FormLens", version="0.1.0")
+app.include_router(review_router)   # cascade: /documents (app/review.py)
 
 
 # ---------- request models ----------
@@ -30,6 +32,9 @@ class FieldDef(BaseModel):
     required: bool = False
     options: list[str] = []
     confidence: float | None = None
+    # Where the field's label sits on the template image: [x0, y0, x1, y1] in pixels. Optional;
+    # the cascade (POST /documents) needs it, and GET /templates/{id} lists the fields that have one.
+    label_box: list[float] | None = None
 
 
 class Decision(BaseModel):
@@ -98,7 +103,12 @@ async def scan_form(image: UploadFile = File(...), conn: psycopg.Connection = De
 
 @app.get("/templates/{template_id}")
 def get_template(template_id: uuid.UUID, conn: psycopg.Connection = Depends(get_conn)):
-    return _public(_get_template(conn, template_id))
+    """The template, plus `cascade_fields`: the fields that have a label box, in the exact shape
+    POST /documents takes. `has_label_boxes` is true only when every field has one."""
+    row = _public(_get_template(conn, template_id))
+    boxed = [{"name": f["name"], "label": f.get("label", ""), "label_box": f["label_box"]}
+             for f in row["fields"] if f.get("label_box")]
+    return {**row, "cascade_fields": boxed, "has_label_boxes": bool(row["fields"]) and len(boxed) == len(row["fields"])}
 
 
 @app.post("/templates/{template_id}/decision")
@@ -136,7 +146,7 @@ def decide(template_id: uuid.UUID, decision: Decision, conn: psycopg.Connection 
             (name, Jsonb(fields), template_id),
         ).fetchone()
     except psycopg.errors.UniqueViolation:
-        raise HTTPException(409, "a template with this name and version already exists")
+        raise HTTPException(409, "a template with this name and version already exists") from None
     conn.execute(
         "INSERT INTO review_events (template_id, action, proposed, final) VALUES (%s, %s, %s, %s)",
         (template_id, decision.action, Jsonb(proposed), Jsonb({"name": name, "fields": fields})),

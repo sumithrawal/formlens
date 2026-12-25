@@ -1,0 +1,21 @@
+# Runs scripts/deploy.sh once at boot (after Docker and the network are up).
+# Install (once, by hand; see docs/ci-cd.md):
+#   sudo cp deploy/formlens-deploy.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable formlens-deploy.service
+[Unit]
+Description=FormLens: pull the newest image, migrate, health check
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/projects/formlens
+ExecStart=/home/ubuntu/projects/formlens/scripts/deploy.sh
+# A slow first pull must not be killed half way.
+TimeoutStartSec=600
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

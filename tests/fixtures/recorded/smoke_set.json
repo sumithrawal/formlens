@@ -1,0 +1,46 @@
+{
+ "model": "meta/muse-ember-1.1",
+ "funsd_sha256": "c31735649e4f441bcbb4fd0f379574f7520b42286e80b01d80b445649d54761f",
+ "forms": [
+  {
+   "stem": "82491256",
+   "why": "easy: 6 of 7 fields machine-accepted, all correct"
+  },
+  {
+   "stem": "83823750",
+   "why": "easy: 6 of 10 accepted, all correct"
+  },
+  {
+   "stem": "83594639",
+   "why": "easy: 4 of 6 accepted, all correct"
+  },
+  {
+   "stem": "83624198",
+   "why": "medium: 5 of 12 accepted, all correct"
+  },
+  {
+   "stem": "86075409_5410",
+   "why": "medium: 15 fields, only 3 accepted"
+  },
+  {
+   "stem": "82573104",
+   "why": "hard: a machine-accepted value is wrong (2 of 3 right)"
+  },
+  {
+   "stem": "86263525",
+   "why": "hard: 4 of 5 accepted right, one wrong"
+  },
+  {
+   "stem": "87332450",
+   "why": "hard: both accepted values are wrong"
+  },
+  {
+   "stem": "87093315_87093318",
+   "why": "hard: 43 fields, the largest form; nothing confident enough, all to a person"
+  },
+  {
+   "stem": "86079776_9777",
+   "why": "edge: a single field"
+  }
+ ]
+}

@@ -1,0 +1,85 @@
+{
+ "stem": "87093315_87093318",
+ "model": "meta/muse-ember-1.1",
+ "fields_asked": [
+  "date",
+  "sample_no",
+  "type_of_cigarette",
+  "batch_size",
+  "original_request_made_by",
+  "on",
+  "purpose_of_sample",
+  "sample_specifications_written_by",
+  "casting",
+  "recasing",
+  "final_flavor",
+  "blend",
+  "menihol",
+  "maker",
+  "section_a",
+  "section_b",
+  "length",
+  "filter_length",
+  "kind",
+  "circumference",
+  "rod_length",
+  "weight",
+  "paper",
+  "pressure_drop",
+  "tip_paper",
+  "circumference_2",
+  "weight_2",
+  "tip_paper_por",
+  "plast",
+  "glue_roller",
+  "plug_wrap",
+  "air_dilution",
+  "plug_wrap_por",
+  "labels",
+  "tobacco_blend",
+  "filter_production",
+  "closures",
+  "making_packing",
+  "tear_tape",
+  "cartons",
+  "markings",
+  "sample_requistion_form_02_20_06",
+  "laboratory_other"
+ ],
+ "responses": [
+  {
+   "attempt": 0,
+   "key": "c437cb976e78ddef770ee71feb79bb9be56b32946cc2271f7ebe3926e3fe81eb",
+   "response": {
+    "id": "chatcmpl-01a2abcf-8a78-739f-8acc-8709d48c051f",
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+       "content": "{\"date\":{\"value\":\"3/14/90\",\"confidence\":0.98},\"sample_no\":{\"value\":\"1194-90\",\"confidence\":0.98},\"type_of_cigarette\":{\"value\":\"100 mm Filter\",\"confidence\":0.97},\"batch_size\":{\"value\":\"47.5 lbs.\",\"confidence\":0.95},\"original_request_made_by\":{\"value\":\"J.H. Bell\",\"confidence\":0.98},\"on\":{\"value\":\"2/15/90\",\"confidence\":0.98},\"purpose_of_sample\":{\"value\":\"Cigarette Modification B-451\",\"confidence\":0.97},\"sample_specifications_written_by\":{\"value\":\"C.W. Lassiter\",\"confidence\":0.98},\"casting\":{\"value\":\"None\",\"confidence\":0.98},\"recasing\":{\"value\":\"Attached\",\"confidence\":0.98},\"final_flavor\":{\"value\":\"None\",\"confidence\":0.98},\"blend\":{\"value\":\"Attached\",\"confidence\":0.98},\"menihol\":{\"value\":\"None\",\"confidence\":0.98},\"maker\":{\"value\":\"MK 8\",\"confidence\":0.95},\"section_a\":{\"value\":\"27 mm\",\"confidence\":0.5},\"section_b\":{\"value\":\"mm\",\"confidence\":0.4},\"length\":{\"value\":\"99.0 mm\",\"confidence\":0.98},\"filter_length\":{\"value\":\"27 mm\",\"confidence\":0.98},\"kind\":{\"value\":\"3.3/35,000 OG Lt.\",\"confidence\":0.7},\"circumference\":{\"value\":\"24.8 mm\",\"confidence\":0.98},\"rod_length\":{\"value\":\"108 mm\",\"confidence\":0.98},\"weight\":{\"value\":\"78.0g/100\",\"confidence\":0.95},\"paper\":{\"value\":\"81-01-07\",\"confidence\":0.95},\"pressure_drop\":{\"value\":\"400 mm\",\"confidence\":0.95},\"tip_paper\":{\"value\":\"25-04-07 67 mm White\",\"confidence\":0.8},\"circumference_2\":{\"value\":\"24.45 mm\",\"confidence\":0.97},\"weight_2\":{\"value\":\"75.3g/100\",\"confidence\":0.95},\"tip_paper_por\":{\"value\":\"430\",\"confidence\":0.97},\"plast\":{\"value\":\"7% Kent\",\"confidence\":0.75},\"glue_roller\":{\"value\":\"G\",\"confidence\":0.85},\"plug_wrap\":{\"value\":\"84-52-28\",\"confidence\":0.95},\"air_dilution\":{\"value\":\"13.0 %\",\"confidence\":0.9},\"plug_wrap_por\":{\"value\":\"655 c\",\"confidence\":0.85},\"labels\":{\"value\":\"White\",\"confidence\":0.98},\"tobacco_blend\":{\"value\":\"Lassiter/Douglas\",\"confidence\":0.97},\"filter_production\":{\"value\":\"MFG.\",\"confidence\":0.95},\"closures\":{\"value\":\"Blue\",\"confidence\":0.98},\"making_packing\":{\"value\":\"James\",\"confidence\":0.97},\"tear_tape\":{\"value\":\"White\",\"confidence\":0.98},\"cartons\":{\"value\":\"White\",\"confidence\":0.98},\"markings\":{\"value\":\"Sample No. on each Carton\",\"confidence\":0.9},\"sample_requistion_form_02_20_06\":{\"value\":\"James\",\"confidence\":0.97},\"laboratory_other\":{\"value\":\"1 Tray\",\"confidence\":0.55}}",
+       "refusal": null,
+       "role": "assistant"
+      },
+      "logprobs": null
+     }
+    ],
+    "created": 1798178834,
+    "model": "muse-ember-1.1",
+    "service_tier": "default",
+    "object": "chat.completion",
+    "usage": {
+     "completion_tokens": 9260,
+     "prompt_tokens": 4331,
+     "total_tokens": 13591,
+     "completion_tokens_details": {
+      "reasoning_tokens": 8567
+     },
+     "prompt_tokens_details": {
+      "cached_tokens": 0
+     }
+    }
+   }
+  }
+ ]
+}

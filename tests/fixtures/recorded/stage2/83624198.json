@@ -1,0 +1,54 @@
+{
+ "stem": "83624198",
+ "model": "meta/muse-ember-1.1",
+ "fields_asked": [
+  "date",
+  "client_no",
+  "message_to",
+  "company",
+  "fax_number",
+  "phone",
+  "from",
+  "phone_2",
+  "pages_including_cover_sheet",
+  "message",
+  "tel",
+  "fax"
+ ],
+ "responses": [
+  {
+   "attempt": 0,
+   "key": "4cdebcc70ce3e72ff45ff2346f61be5e86a87893eaf3d8b76f3fb76e03f85e60",
+   "response": {
+    "id": "chatcmpl-01a2abcc-9422-73fd-b0b0-79f974d41ad2",
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+       "content": "{\"date\": {\"value\": \"February 25, 1998\", \"confidence\": 0.99}, \"client_no\": {\"value\": \"L8557.002\", \"confidence\": 0.95}, \"message_to\": {\"value\": \"Ronald S. Milstein\", \"confidence\": 0.98}, \"company\": {\"value\": \"Lorillard Tobacco Company\", \"confidence\": 0.99}, \"fax_number\": {\"value\": \"910/335-7707\", \"confidence\": 0.99}, \"phone\": {\"value\": \"910/335-7718\", \"confidence\": 0.99}, \"from\": {\"value\": \"Andy Zausner\", \"confidence\": 0.98}, \"phone_2\": {\"value\": \"202/828-2259\", \"confidence\": 0.99}, \"pages_including_cover_sheet\": {\"value\": \"12\", \"confidence\": 0.98}, \"message\": {\"value\": \"See attached fax from the Committee on Commerce just received in my office. Call me to discuss.\", \"confidence\": 0.97}, \"tel\": {\"value\": \"202-785-9700\", \"confidence\": 0.98}, \"fax\": {\"value\": \"202-887-0589\", \"confidence\": 0.98}}",
+       "refusal": null,
+       "role": "assistant"
+      },
+      "logprobs": null
+     }
+    ],
+    "created": 1798178640,
+    "model": "muse-ember-1.1",
+    "service_tier": "default",
+    "object": "chat.completion",
+    "usage": {
+     "completion_tokens": 1165,
+     "prompt_tokens": 1970,
+     "total_tokens": 3135,
+     "completion_tokens_details": {
+      "reasoning_tokens": 882
+     },
+     "prompt_tokens_details": {
+      "cached_tokens": 0
+     }
+    }
+   }
+  }
+ ]
+}

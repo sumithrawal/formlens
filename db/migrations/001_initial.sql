@@ -1,5 +1,5 @@
--- FormLens schema. Run once: psql "$DATABASE_URL" -f db/schema.sql
--- Safe to re-run: every statement is idempotent.
+-- 001: the original FormLens schema (milestone 1). Applied by scripts/migrate.py.
+-- Every statement is idempotent, so it is safe on a database created before migrations existed.
 
 CREATE EXTENSION IF NOT EXISTS vector;
 
