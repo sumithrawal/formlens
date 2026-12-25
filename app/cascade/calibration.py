@@ -1,6 +1,7 @@
 """Turn a stage's raw score into "probability this value is correct" (isotonic regression)."""
 from __future__ import annotations
 
+import json
 import pickle
 from collections.abc import Sequence
 from pathlib import Path
@@ -44,6 +45,40 @@ class Calibrator:
         """Only load files you made: unpickling runs code from the file."""
         with open(path, "rb") as f:
             return cls(pickle.load(f)["model"])
+
+
+
+class PointsCalibrator:
+    """A fitted isotonic map stored as plain numbers (JSON, no pickle, no scikit-learn).
+
+    IsotonicRegression(out_of_bounds="clip") predicts by straight-line interpolation between its
+    fitted points and holds the end values outside them; np.interp does exactly that. Used for
+    the committed CI fixtures, where loading a pickle would mean running code from a file.
+    """
+
+    def __init__(self, x: Sequence[float], y: Sequence[float]) -> None:
+        if len(x) != len(y) or not len(x):
+            raise ValueError("need matching, non-empty x and y")
+        self.x, self.y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+
+    @classmethod
+    def from_calibrator(cls, cal: Calibrator) -> PointsCalibrator:
+        return cls(cal.model.X_thresholds_, cal.model.y_thresholds_)
+
+    def __call__(self, raw: float) -> float:
+        return float(np.interp(raw, self.x, self.y))
+
+    def many(self, raw: Sequence[float]) -> np.ndarray:
+        return np.interp(np.asarray(raw, dtype=float), self.x, self.y)
+
+    def save(self, path: str | Path) -> None:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text(json.dumps({"x": self.x.tolist(), "y": self.y.tolist()}) + "\n")
+
+    @classmethod
+    def load(cls, path: str | Path) -> PointsCalibrator:
+        d = json.loads(Path(path).read_text())
+        return cls(d["x"], d["y"])
 
 
 def reliability_table(conf: Sequence[float], correct: Sequence[bool], bins: int = 10) -> list[dict]:

@@ -1,0 +1,11 @@
+# Tool settings only (the app is not packaged). CI runs `ruff check .` with these rules.
+[tool.ruff]
+line-length = 130
+extend-exclude = ["mlruns", "data", "uploads"]
+
+[tool.ruff.lint]
+# E/W pycodestyle, F pyflakes (unused names, undefined names), I import order, B bugbear (likely bugs).
+select = ["E", "W", "F", "I", "B"]
+# B008: FastAPI's `Depends(...)` / `File(...)` defaults are the framework's intended style.
+# B905: zip() without strict= is used on purpose where lengths are already equal by construction.
+ignore = ["B008", "B905"]

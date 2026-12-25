@@ -13,8 +13,15 @@ from PIL import Image, ImageDraw, ImageFont
 from app.cascade.cascade import run_document
 from app.cascade.ocr_stage import OcrStage
 from app.cascade.types import Stage
-from app.cascade.vision_stage import (ModelSpec, ResponseCache, VisionConfig, VisionStage, cost_inr,
-                                      load_vision_config, parse_answers)
+from app.cascade.vision_stage import (
+    ModelSpec,
+    ResponseCache,
+    VisionConfig,
+    VisionStage,
+    cost_inr,
+    load_vision_config,
+    parse_answers,
+)
 from scripts.run_cascade_eval import choose_model, choose_threshold, sweep
 
 FIX = Path(__file__).parent / "fixtures" / "vision"

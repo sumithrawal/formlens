@@ -36,11 +36,27 @@ import psycopg
 
 from app.cascade.config import load_config
 from app.cascade.preprocess import preprocess
-from app.cascade.template_memory import (Kind, SentenceTransformerEmbedder, ZoneThresholds,
-                                         load_template_config, page_text)
+from app.cascade.template_memory import (
+    SentenceTransformerEmbedder,
+    ZoneThresholds,
+    load_template_config,
+    page_text,
+)
 from scripts.run_ocr_eval import DEFAULT_URL, REPORTS
-from scripts.run_template_eval import (FUNSD_DIR, KINDS, Form, Query, build_memory, embed_all, load_forms,
-                                       metrics, pick_thresholds, query_key, rank, true_matches)
+from scripts.run_template_eval import (
+    FUNSD_DIR,
+    KINDS,
+    Form,
+    Query,
+    build_memory,
+    embed_all,
+    load_forms,
+    metrics,
+    pick_thresholds,
+    query_key,
+    rank,
+    true_matches,
+)
 
 SEED = 4
 N_FORMS = 40
@@ -113,8 +129,6 @@ def summarise(results: Sequence[CopyResult]) -> dict[str, float | int | None]:
     ranks = [r.query.first_true_rank() for r in results]
     td = [r.true_distance for r in results if r.true_distance is not None]
     wd = [r.wrong_distance for r in results if r.wrong_distance is not None]
-    closer = [r for r in results if r.true_distance is not None and r.wrong_distance is not None
-              and r.true_distance < r.wrong_distance]
     med = lambda xs: statistics.median(xs) if xs else None   # noqa: E731
     return {
         "copies": n,

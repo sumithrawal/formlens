@@ -8,9 +8,18 @@ import pytest
 from app.cascade.cascade import DocumentRun
 from app.cascade.types import FieldResult
 from app.cascade.vision_stage import ModelSpec, VisionConfig, VisionStage, load_vision_config
-from scripts.run_cascade_eval import (Doc, calibrate_runs, choose_model, choose_threshold, load_dotenv,
-                                      needs_call, pick_models,
-                                      pick_on_validation, sweep, vision_pass)
+from scripts.run_cascade_eval import (
+    Doc,
+    calibrate_runs,
+    choose_model,
+    choose_threshold,
+    load_dotenv,
+    needs_call,
+    pick_models,
+    pick_on_validation,
+    sweep,
+    vision_pass,
+)
 
 SPEC = ModelSpec("test/model", "test", "m-1", "https://example.invalid/v1", "TEST_VISION_KEY", 1.0, 2.0)
 GOOD = json.dumps({"a": {"value": "x", "confidence": 0.9}})

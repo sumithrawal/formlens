@@ -1,0 +1,52 @@
+{
+ "stem": "83823750",
+ "model": "meta/muse-ember-1.1",
+ "fields_asked": [
+  "to",
+  "date",
+  "company",
+  "fax_number",
+  "voice_number",
+  "number_of_pages_this_page_included",
+  "sender",
+  "sender_voice_number",
+  "sender_fax_number",
+  "reference"
+ ],
+ "responses": [
+  {
+   "attempt": 0,
+   "key": "e572e723d564218b547247b0aca4411a911691dd697e420b2e7cac31ba8fd1c2",
+   "response": {
+    "id": "chatcmpl-01a2abcd-2bc6-7323-8718-ba62e2a9a5a9",
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+       "content": "{\"to\": {\"value\": \"Robert H. Shaw, Esq.\", \"confidence\": 0.98}, \"date\": {\"value\": \"November 11, 1997\", \"confidence\": 0.99}, \"company\": {\"value\": \"Lorillard Tobacco Company\", \"confidence\": 0.99}, \"fax_number\": {\"value\": \"910-335-7777\", \"confidence\": 0.3}, \"voice_number\": {\"value\": \"910-335-7720\", \"confidence\": 0.98}, \"number_of_pages_this_page_included\": {\"value\": \"2\", \"confidence\": 0.99}, \"sender\": {\"value\": \"Charles Duggan\", \"confidence\": 0.99}, \"sender_voice_number\": {\"value\": \"212-450-4785\", \"confidence\": 0.99}, \"sender_fax_number\": {\"value\": \"212-450-5578\", \"confidence\": 0.99}, \"reference\": {\"value\": \"17560-188\", \"confidence\": 0.98}}",
+       "refusal": null,
+       "role": "assistant"
+      },
+      "logprobs": null
+     }
+    ],
+    "created": 1798178679,
+    "model": "muse-ember-1.1",
+    "service_tier": "default",
+    "object": "chat.completion",
+    "usage": {
+     "completion_tokens": 7990,
+     "prompt_tokens": 1847,
+     "total_tokens": 9837,
+     "completion_tokens_details": {
+      "reasoning_tokens": 7758
+     },
+     "prompt_tokens_details": {
+      "cached_tokens": 0
+     }
+    }
+   }
+  }
+ ]
+}

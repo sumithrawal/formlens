@@ -1,0 +1,13 @@
+# What the API container needs at runtime (Dockerfile). requirements.txt adds the eval and test tools.
+fastapi
+uvicorn
+psycopg[binary]
+httpx
+python-multipart
+python-dotenv
+pillow
+pyyaml
+numpy
+opencv-python-headless
+pytesseract
+scikit-learn

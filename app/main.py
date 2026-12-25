@@ -136,7 +136,7 @@ def decide(template_id: uuid.UUID, decision: Decision, conn: psycopg.Connection 
             (name, Jsonb(fields), template_id),
         ).fetchone()
     except psycopg.errors.UniqueViolation:
-        raise HTTPException(409, "a template with this name and version already exists")
+        raise HTTPException(409, "a template with this name and version already exists") from None
     conn.execute(
         "INSERT INTO review_events (template_id, action, proposed, final) VALUES (%s, %s, %s, %s)",
         (template_id, decision.action, Jsonb(proposed), Jsonb({"name": name, "fields": fields})),

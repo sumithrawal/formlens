@@ -1,0 +1,53 @@
+{
+ "stem": "86263525",
+ "model": "meta/muse-ember-1.1",
+ "fields_asked": [
+  "department_name",
+  "cost_center_number",
+  "index_binders_consolidated_by",
+  "index_binder_re_labeled_by",
+  "date",
+  "retention_recommendation_file_reorganized_and_re_labeled_by",
+  "records_retention_schedule_placed_in_index_binder_and_in_file_by",
+  "date_2",
+  "boxes_created_for_hard_copy_permanent_retention_records_by",
+  "records_transfer_inventory_forms_updated_by",
+  "date_3"
+ ],
+ "responses": [
+  {
+   "attempt": 0,
+   "key": "376270e526dcc793ebfdf9c1cf402cf85b62818219aafbe30e606e64798e3870",
+   "response": {
+    "id": "chatcmpl-01a2abce-4d3f-70bb-a30f-9f6a9d89bea9",
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+       "content": "{\"department_name\": {\"value\": \"SCIENCE & TECHNOLOGY\", \"confidence\": 0.99}, \"cost_center_number\": {\"value\": \"141\", \"confidence\": 0.99}, \"index_binders_consolidated_by\": {\"value\": \"N/A\", \"confidence\": 0.99}, \"index_binder_re_labeled_by\": {\"value\": \"Doris Mallory\", \"confidence\": 0.75}, \"date\": {\"value\": \"2/15/90\", \"confidence\": 0.98}, \"retention_recommendation_file_reorganized_and_re_labeled_by\": {\"value\": \"N/A\", \"confidence\": 0.99}, \"records_retention_schedule_placed_in_index_binder_and_in_file_by\": {\"value\": \"Wayne Baughan\", \"confidence\": 0.85}, \"date_2\": {\"value\": \"4/18/90\", \"confidence\": 0.98}, \"boxes_created_for_hard_copy_permanent_retention_records_by\": {\"value\": \"N/A\", \"confidence\": 0.99}, \"records_transfer_inventory_forms_updated_by\": {\"value\": \"Wayne Baughan\", \"confidence\": 0.85}, \"date_3\": {\"value\": \"7/25/90\", \"confidence\": 0.98}}",
+       "refusal": null,
+       "role": "assistant"
+      },
+      "logprobs": null
+     }
+    ],
+    "created": 1798178753,
+    "model": "muse-ember-1.1",
+    "service_tier": "default",
+    "object": "chat.completion",
+    "usage": {
+     "completion_tokens": 1397,
+     "prompt_tokens": 2161,
+     "total_tokens": 3558,
+     "completion_tokens_details": {
+      "reasoning_tokens": 1112
+     },
+     "prompt_tokens_details": {
+      "cached_tokens": 0
+     }
+    }
+   }
+  }
+ ]
+}

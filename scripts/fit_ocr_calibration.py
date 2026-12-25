@@ -13,8 +13,7 @@ import os
 
 import psycopg
 
-from app.cascade.calibration import (Calibrator, expected_calibration_error, format_table,
-                                     reliability_table)
+from app.cascade.calibration import Calibrator, expected_calibration_error, format_table, reliability_table
 from app.cascade.config import load_config
 from app.cascade.ocr_stage import OcrStage
 from scripts.run_ocr_eval import CALIBRATION, DEFAULT_URL, ocr_split

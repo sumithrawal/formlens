@@ -1,0 +1,200 @@
+"""CI eval gate: the full cascade on 10 FUNSD test forms, from recordings only.
+
+    python -m scripts.smoke_eval                    # run, write reports/smoke.json + smoke.md, gate
+    python -m scripts.smoke_eval --write-baseline   # on purpose only: make this run the new baseline
+
+Stage 0 (OpenCV) and Stage 1 (Tesseract) run for real. Stage A (pgvector memory of the 149 FUNSD
+train forms) and Stage 2 (meta/muse-ember-1.1) are replayed from tests/fixtures/recorded/: any
+miss is a hard error (exit 2), never a live call. Needs Postgres with the migrations applied;
+the memory is written inside one transaction that is rolled back, so the database is unchanged.
+
+Gate (exit 1) when:
+- accepted-field accuracy < accuracy_floor_f1 (cascade.yaml), or
+- notional ₹ per correct document rises more than 10% above reports/baseline.json.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import zipfile
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+
+import psycopg
+
+from app.cascade.calibration import PointsCalibrator
+from app.cascade.cascade import run_document
+from app.cascade.config import load_config
+from app.cascade.ocr_stage import OcrStage
+from app.cascade.preprocess import preprocess
+from app.cascade.replay import ReplayEmbedder, ReplayMiss, ReplayStore, ReplayVisionStage, memory_rows
+from app.cascade.template_memory import TemplateMemory, load_template_config, store_template
+from app.cascade.vision_stage import load_vision_config
+from scripts.load_funsd import fields_from_annotation, pairs_from_annotation, read_annotations
+
+FIXTURES = Path("tests/fixtures/recorded")
+ZIP = Path("data/funsd/dataset.zip")
+REPORTS = Path("reports")
+MAX_COST_RISE = 0.10        # fail when ₹ per correct document is more than 10% above the baseline
+DEFAULT_URL = "postgresql://formlens:formlens@localhost:5432/formlens"
+
+
+@dataclass
+class SmokeForm:
+    stem: str
+    image: bytes
+    fields: list[dict]
+    gold: dict[str, str]
+
+
+def load_smoke_forms(zpath: Path, stems: list[str], split: str = "test") -> list[SmokeForm]:
+    """Images and gold values straight from the FUNSD zip (same fields as the cascade eval)."""
+    ann = read_annotations(zpath)
+    folder = {"test": "testing_data", "train": "training_data"}[split]
+    out = []
+    with zipfile.ZipFile(zpath) as z:
+        for s in stems:
+            doc = ann[(split, s)]
+            gold = dict(pairs_from_annotation(doc))
+            fields = [f for f in fields_from_annotation(doc) if f["name"] in gold]
+            out.append(SmokeForm(s, z.read(f"dataset/{folder}/images/{s}.png"), fields, gold))
+    return out
+
+
+def train_labels(zpath: Path) -> dict[str, list[str]]:
+    """Every train form's question labels: what each memory template stores as its fields."""
+    return {stem: [e["text"].strip() for e in doc["form"] if e.get("label") == "question" and e["text"].strip()]
+            for (split, stem), doc in read_annotations(zpath).items() if split == "train"}
+
+
+# ---------- scoring and the gate (pure, tested) ----------
+
+def score(runs: list, golds: list[dict[str, str]], t1: float, t2: float, human_inr: float) -> dict:
+    """Same rules as scripts.run_cascade_eval.sweep, at one Stage 2 threshold."""
+    from app.cascade.normalize import values_match
+    accepted = correct = human = correct_docs = 0
+    model_inr = sum(v.raw.get("notional_cost_inr", 0.0) for r in runs for v in r.vision.values())
+    for run, gold in zip(runs, golds, strict=True):
+        ok_doc = True
+        for name, expected in gold.items():
+            value, stage = run.route(name, t1, t2)
+            if stage == "human":
+                human += 1                   # a person types it in: assumed correct
+                continue
+            accepted += 1
+            ok = values_match(value, expected)
+            correct += ok
+            ok_doc = ok_doc and ok
+        correct_docs += ok_doc
+    total = model_inr + human * human_inr
+    return {"docs": len(runs), "fields": accepted + human, "accepted": accepted, "accepted_correct": correct,
+            "human": human, "accepted_accuracy": round(correct / accepted, 4) if accepted else None,
+            "correct_docs": correct_docs, "model_inr": round(model_inr, 4), "human_inr": round(human * human_inr, 4),
+            "inr_per_correct_doc": round(total / correct_docs, 4) if correct_docs else None}
+
+
+def gate(current: dict, baseline: dict | None, floor: float, max_rise: float = MAX_COST_RISE) -> list[str]:
+    """Reasons to fail; empty = pass."""
+    fails = []
+    acc = current["accepted_accuracy"]
+    if acc is not None and acc < floor:
+        fails.append(f"accepted-field accuracy {acc:.3f} is below the floor {floor:.2f}")
+    if baseline is None:
+        fails.append("no reports/baseline.json: create one on purpose with --write-baseline")
+        return fails
+    cur, base = current["inr_per_correct_doc"], baseline.get("inr_per_correct_doc")
+    if cur is None:
+        fails.append("no document was fully correct, so ₹ per correct document is undefined")
+    elif base is not None and cur > base * (1 + max_rise):
+        fails.append(f"₹ per correct document rose {cur / base - 1:+.1%} (₹{base:.2f} -> ₹{cur:.2f}), "
+                     f"more than {max_rise:.0%}")
+    return fails
+
+
+def markdown(current: dict, baseline: dict | None, floor: float, fails: list[str]) -> str:
+    def f(v, p=4):
+        return "-" if v is None else (f"{v:.{p}f}" if isinstance(v, float) else str(v))
+    b = baseline or {}
+    rows = [("Accepted-field accuracy", "accepted_accuracy", f"≥ {floor:.2f}"),
+            ("₹ per correct document", "inr_per_correct_doc", f"≤ baseline +{MAX_COST_RISE:.0%}"),
+            ("Fields machine-accepted", "accepted", ""), ("Accepted and correct", "accepted_correct", ""),
+            ("Fields to a person", "human", ""), ("Fully correct documents", "correct_docs", ""),
+            ("Model ₹ (notional, 10 docs)", "model_inr", ""), ("Live model calls", "live_calls", "must be 0")]
+    lines = ["### Eval gate: cascade smoke set (10 FUNSD test forms, recorded Stage 2)", "",
+             "| Metric | This run | Baseline | Rule |", "|---|---|---|---|"]
+    lines += [f"| {name} | {f(current.get(k))} | {f(b.get(k))} | {rule} |" for name, k, rule in rows]
+    zones = current.get("stage_a_zones") or {}
+    lines += ["", f"Stage A zones: {', '.join(f'{z} {n}' for z, n in sorted(zones.items())) or '-'}; "
+              f"model {current.get('model')}; Stage 2 threshold {current.get('stage2_threshold')}.", ""]
+    lines.append("**Result: PASS**" if not fails else "**Result: FAIL**\n\n" + "\n".join(f"- {x}" for x in fails))
+    return "\n".join(lines) + "\n"
+
+
+# ---------- run ----------
+
+def run_smoke(conn: psycopg.Connection, fixtures: Path = FIXTURES, zpath: Path = ZIP) -> dict:
+    cfg, vcfg, tcfg = load_config(), load_vision_config(), load_template_config()
+    manifest = json.loads((fixtures / "smoke_set.json").read_text())
+    store = ReplayStore(fixtures)
+    spec = vcfg.model(manifest["model"])
+    vision = ReplayVisionStage(spec, vcfg, store, PointsCalibrator.load(fixtures / "vision_calibration.json"))
+    ocr = OcrStage(calibrator=PointsCalibrator.load(fixtures / "ocr_calibration.json"))
+
+    labels = train_labels(zpath)
+    for stem, vec in memory_rows(store):              # Stage A memory: confirmed FUNSD train templates
+        store_template(conn, f"funsd:{stem}", labels[stem], image_embedding=vec, text_embedding=None, dataset="funsd")
+    memory = TemplateMemory(conn, ReplayEmbedder(store), tcfg, "image")
+
+    forms = load_smoke_forms(zpath, [x["stem"] for x in manifest["forms"]])
+    t1 = t2 = cfg.threshold
+    runs = []
+    for f in forms:
+        store.bind(preprocess(f.image, cfg.blur_threshold).png, f.stem)   # same bytes prepare() makes
+        runs.append(run_document(f.image, f.fields, ocr, t1, vision, cfg.blur_threshold, memory=memory))
+    if vision.stats.calls:
+        raise ReplayMiss(f"{vision.stats.calls} live calls were made")
+    result = score(runs, [f.gold for f in forms], t1, t2, vcfg.human_review_inr_per_field)
+    result.update(model=spec.id, stage2_threshold=t2, live_calls=vision.stats.calls,
+                  replayed_responses=vision.stats.cache_hits,
+                  stage_a_zones=dict(Counter(r.template.zone for r in runs if r.template)),
+                  forms=[f.stem for f in forms])
+    return result
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--baseline", type=Path, default=REPORTS / "baseline.json")
+    ap.add_argument("--out", type=Path, default=REPORTS / "smoke.json")
+    ap.add_argument("--markdown", type=Path, default=REPORTS / "smoke.md")
+    ap.add_argument("--write-baseline", action="store_true", help="make this run the baseline (on purpose only)")
+    args = ap.parse_args()
+
+    floor = load_config().accuracy_floor_f1
+    try:
+        with psycopg.connect(os.getenv("DATABASE_URL", DEFAULT_URL)) as conn:
+            try:
+                result = run_smoke(conn)
+            finally:
+                conn.rollback()                       # leave the database as it was
+    except ReplayMiss as e:
+        print(f"REPLAY MISS (hard error, no live call was made): {e}", file=sys.stderr)
+        return 2
+
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(result, indent=1) + "\n")
+    if args.write_baseline:
+        args.baseline.write_text(json.dumps(result, indent=1) + "\n")
+        print(f"Wrote the new baseline {args.baseline}")
+    baseline = json.loads(args.baseline.read_text()) if args.baseline.exists() else None
+    fails = gate(result, baseline, floor)
+    md = markdown(result, baseline, floor, fails)
+    args.markdown.write_text(md)
+    print(md)
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

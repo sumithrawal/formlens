@@ -1,17 +1,5 @@
-fastapi
-uvicorn
-psycopg[binary]
-httpx
-python-multipart
-pillow
+# Everything for development, tests and evals. Install with: pip install -r requirements.txt -c constraints.txt
+-r requirements-api.txt
 pytest
 mlflow
-pyyaml
-opencv-python-headless
-pytesseract
-scikit-learn
 matplotlib
-# Stage A template memory (CLIP ViT-B/32 + all-MiniLM-L6-v2 on CPU). Install the CPU-only torch
-# first, or pip pulls the multi-GB CUDA build:
-#   pip install --index-url https://download.pytorch.org/whl/cpu torch
-sentence-transformers

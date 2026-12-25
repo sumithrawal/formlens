@@ -30,12 +30,25 @@ import psycopg
 
 from app.cascade.config import load_config
 from app.cascade.preprocess import preprocess
-from app.cascade.template_memory import (COLUMNS, DIMS, Kind, SentenceTransformerEmbedder,
-                                         TemplateMemoryConfig, ZoneThresholds, jaccard, label_set,
-                                         labels_text, load_template_config, lookup_sql, page_text,
-                                         store_template, to_pgvector, zone_for)
-from scripts.run_ocr_eval import DEFAULT_URL, REPORTS, ZIP
+from app.cascade.template_memory import (
+    COLUMNS,
+    DIMS,
+    Kind,
+    SentenceTransformerEmbedder,
+    TemplateMemoryConfig,
+    ZoneThresholds,
+    jaccard,
+    label_set,
+    labels_text,
+    load_template_config,
+    lookup_sql,
+    page_text,
+    store_template,
+    to_pgvector,
+    zone_for,
+)
 from scripts.load_funsd import read_annotations
+from scripts.run_ocr_eval import DEFAULT_URL, REPORTS, ZIP
 
 EMB_CACHE = Path("data/cache/template_embeddings.json")
 FUNSD_DIR = Path("data/funsd")

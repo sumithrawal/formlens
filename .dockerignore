@@ -1,0 +1,17 @@
+# Keep secrets, data and local state out of the build context (and so out of the image).
+.env
+.env.*
+!.env.example
+.git
+.venv
+.pytest_cache
+__pycache__
+data/
+models/
+mlruns/
+mlflow.db
+uploads/
+reports/
+tests/
+eval/
+docs/

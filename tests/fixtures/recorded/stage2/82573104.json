@@ -1,0 +1,46 @@
+{
+ "stem": "82573104",
+ "model": "meta/muse-ember-1.1",
+ "fields_asked": [
+  "date",
+  "to",
+  "from",
+  "room"
+ ],
+ "responses": [
+  {
+   "attempt": 0,
+   "key": "74dee6db4a47838e519b0662879bb49c00eaa6b2233451bbd1a398bde40803d5",
+   "response": {
+    "id": "chatcmpl-01a2abcb-fa5c-7460-b868-de3969bd4ad0",
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+       "content": "{\"date\": {\"value\": \"December 9, 1999\", \"confidence\": 0.99}, \"to\": {\"value\": \"Haney H. Bell, Esq.\", \"confidence\": 0.99}, \"from\": {\"value\": \"David H. Remes (202) 778-5212 \u2013 direct fax\", \"confidence\": 0.8}, \"room\": {\"value\": \"803E\", \"confidence\": 0.99}}",
+       "refusal": null,
+       "role": "assistant"
+      },
+      "logprobs": null
+     }
+    ],
+    "created": 1798178601,
+    "model": "muse-ember-1.1",
+    "service_tier": "default",
+    "object": "chat.completion",
+    "usage": {
+     "completion_tokens": 2168,
+     "prompt_tokens": 1379,
+     "total_tokens": 3547,
+     "completion_tokens_details": {
+      "reasoning_tokens": 2064
+     },
+     "prompt_tokens_details": {
+      "cached_tokens": 0
+     }
+    }
+   }
+  }
+ ]
+}

@@ -10,3 +10,5 @@ mlartifacts/
 data/funsd/
 models/
 data/cache/
+reports/smoke.json
+reports/smoke.md

@@ -1,0 +1,127 @@
+# CI: every pull request, and every push to main, must pass lint -> test -> eval-gate.
+# No secrets are used: tests never call the network, and the eval replays recorded model answers.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Least privilege: jobs can only read the repo unless a job asks for more.
+permissions:
+  contents: read
+
+# A newer push to the same branch or PR cancels the older, now pointless, run.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Job 1: style and obvious bugs (unused names, undefined names, import order), in seconds.
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      # Same ruff version as the dev box (constraints.txt), rules in pyproject.toml.
+      - run: pip install ruff -c constraints.txt
+      - run: ruff check --output-format github .
+
+  # Job 2: the whole pytest suite against a real Postgres + pgvector.
+  test:
+    needs: lint                       # don't spend minutes on tests if lint already failed
+    runs-on: ubuntu-24.04
+    # A "service container": Docker runs this database next to the job for its whole duration.
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: formlens
+          POSTGRES_PASSWORD: formlens   # throwaway CI database, not a secret
+          POSTGRES_DB: formlens
+        ports: ["5432:5432"]
+        # The job waits until Postgres answers, so tests never race a starting database.
+        options: >-
+          --health-cmd "pg_isready -U formlens -d formlens"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://formlens:formlens@localhost:5432/formlens
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      # Migrations first, exactly as on the box (tests also build their own throwaway databases).
+      - run: python -m scripts.migrate
+      - run: pytest -q -ra
+
+  # Job 3: does the cascade still meet its accuracy floor, and has cost per correct document jumped?
+  eval-gate:
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: write           # only to post the results table on the PR
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: formlens
+          POSTGRES_PASSWORD: formlens
+          POSTGRES_DB: formlens
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U formlens -d formlens"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://formlens:formlens@localhost:5432/formlens
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: python -m scripts.migrate
+
+      # Run the smoke eval but remember its exit code instead of stopping, so the table is
+      # still posted when it fails. 0 = pass, 1 = regression, 2 = replay miss (never a live call).
+      - name: Smoke eval (recorded Stage 2, no network)
+        id: smoke
+        run: |
+          set +e
+          python -m scripts.smoke_eval
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          [ -f reports/smoke.md ] && cat reports/smoke.md >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+
+      # Keep the numbers with the run, for comparing runs later.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: smoke-eval
+          path: reports/smoke.*
+          if-no-files-found: ignore
+
+      # One comment per PR, updated in place on every push (found by a hidden marker).
+      - name: Post the table on the PR
+        if: always() && github.event_name == 'pull_request' && hashFiles('reports/smoke.md') != ''
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- formlens-eval-gate -->';
+            const sha = context.payload.pull_request.head.sha.slice(0, 7);
+            const body = `${marker}\n${fs.readFileSync('reports/smoke.md', 'utf8')}\n_Commit ${sha}, [run](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})._`;
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const mine = comments.find(c => c.body && c.body.startsWith(marker));
+            if (mine) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
+
+      # Now turn the remembered exit code into the check's result: a red eval-gate blocks the merge.
+      - name: Fail the check on regression
+        if: steps.smoke.outputs.code != '0'
+        run: |
+          echo "::error::eval gate failed (exit ${{ steps.smoke.outputs.code }}); see the table above"
+          exit 1

@@ -259,5 +259,31 @@ each through Stage 0 and queried against the 149-form memory. True match = the s
   number holds for "the same page scanned again", not for "a new form of a known layout".
 - 3 of the 24 blurred copies fail Stage 0's blur check; in the cascade they would skip Stage A.
 
+### Phase 5 (CI/CD), 2026-12-25
+
+Pipeline details: `docs/ci-cd.md`. CI = lint -> test (Postgres + pgvector service, Tesseract,
+migrations) -> eval-gate (`scripts/smoke_eval.py`: the full cascade on 10 FUNSD test forms with
+Stage 2 replayed from recordings in `tests/fixtures/recorded/`; fails below the accuracy floor or
+when ₹ per correct document rises > 10% over `reports/baseline.json`). CD = build the API image on
+every push to main and push it to ghcr.io as `:<sha>` and `:latest`.
+
+Replay is keyed by form + prompt + model + params, not by image bytes (PNG bytes can differ
+between OpenCV builds), and any miss is an error, never a live call. It works because Stage 1
+accepts nothing at 0.90 on FUNSD, so the Stage 2 field list does not depend on Tesseract's exact
+output; if OCR ever starts accepting fields, a small OCR change will show up as a replay miss.
+
+Today the gate is red, and rightly so: smoke accuracy 0.886 < 0.95 (31 of 35 accepted
+fields right), matching the full test split. See docs/ci-cd.md for the ways out.
+
+Deploy: push vs pull.
+- Push deploy: CI connects to the server (SSH key or cloud credentials stored as a GitHub
+  secret) and runs the deploy. Fast feedback in one place, but GitHub then holds a key into the
+  box, and the box must be reachable from the internet on that port.
+- Pull deploy (chosen): CI only publishes an image; the box fetches it (`scripts/deploy.sh`, at
+  boot via `deploy/formlens-deploy.service`, or by hand). No inbound access and no box credentials
+  in GitHub; fits a box that shuts down nightly and gets a new IP on boot. Cost: a deploy happens
+  when the box pulls, not the moment main changes, and CI can't see whether the deploy worked
+  (the health check runs on the box). Rollback = deploy an older `:<sha>` tag.
+
 Open questions: which OCR engine; whether confirmed templates should store field regions
 (bounding boxes) so stages 1 and 2 can read crops; human review cost per field in INR.

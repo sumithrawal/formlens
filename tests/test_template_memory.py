@@ -5,9 +5,19 @@ import math
 import psycopg
 import pytest
 
-from app.cascade.template_memory import (DIMS, LookupResult, TemplateMemory, ZoneThresholds, jaccard,
-                                         label_set, load_template_config, lookup_vector, store_template,
-                                         to_pgvector, zone_for)
+from app.cascade.template_memory import (
+    DIMS,
+    LookupResult,
+    TemplateMemory,
+    ZoneThresholds,
+    jaccard,
+    label_set,
+    load_template_config,
+    lookup_vector,
+    store_template,
+    to_pgvector,
+    zone_for,
+)
 from scripts.run_template_eval import Form, Query, metrics, pick_thresholds, true_matches
 
 T = ZoneThresholds(reuse=0.1, partial=0.3)

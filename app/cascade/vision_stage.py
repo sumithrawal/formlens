@@ -23,8 +23,7 @@ from typing import Any
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from .providers import (ModelSpec, ProviderClient, ProviderError, VisionConfig, cost_inr,
-                        load_vision_config)
+from .providers import ModelSpec, ProviderClient, ProviderError, VisionConfig, cost_inr, load_vision_config
 from .types import FieldResult
 
 PROMPT_VERSION = "v1"

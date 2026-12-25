@@ -7,11 +7,19 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from app.cascade.cascade import TemplateChoice, add_vision, choose_template, prepare, run_document
-from app.cascade.template_memory import (DIMS, LookupResult, Match, TemplateMemory, ZoneThresholds,
-                                         load_template_config, store_template, zone_for)
+from app.cascade.cascade import add_vision, choose_template, prepare, run_document
+from app.cascade.template_memory import (
+    DIMS,
+    LookupResult,
+    Match,
+    TemplateMemory,
+    ZoneThresholds,
+    load_template_config,
+    store_template,
+    zone_for,
+)
 from app.cascade.types import FieldResult
-from scripts.run_robustness_eval import (TYPES, CopyResult, degrade, plan_copies, split_forms, summarise)
+from scripts.run_robustness_eval import TYPES, CopyResult, degrade, plan_copies, split_forms, summarise
 from scripts.run_template_eval import Query, pick_thresholds
 
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"

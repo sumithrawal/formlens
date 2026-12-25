@@ -6,8 +6,14 @@ from email.utils import formatdate
 import httpx
 import pytest
 
-from app.cascade.providers import (ModelSpec, ProviderClient, ProviderError, VisionConfig, load_vision_config,
-                                   retry_after_seconds)
+from app.cascade.providers import (
+    ModelSpec,
+    ProviderClient,
+    ProviderError,
+    VisionConfig,
+    load_vision_config,
+    retry_after_seconds,
+)
 
 SPEC = ModelSpec("test/model", "test", "m-1", "https://example.invalid/v1", "TEST_VISION_KEY", 1.0, 2.0)
 COMPLETION = {"choices": [{"message": {"content": "{}"}}]}
