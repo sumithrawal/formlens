@@ -1,0 +1,241 @@
+embedding,source_form,copy,degradation,param,half,readable,deskew_angle,first_true_rank,true_distance,nearest_wrong_distance
+image,01150773_01150774,0,rotate,+3 deg,pick,True,-3.0,1,0.00214,0.16697
+image,01150773_01150774,1,blur,sigma 1.5,pick,True,0.0,1,0.03289,0.16479
+image,01150773_01150774,2,noise,sigma 25,pick,True,0.0,1,0.03542,0.17705
+image,01408099_01408101,0,jpeg,q 40,pick,True,1.25,1,0.00225,0.06399
+image,01408099_01408101,1,scale,x0.7,pick,True,1.25,1,0.00344,0.0697
+image,01408099_01408101,2,rotate,-3 deg,pick,True,4.25,1,0.00128,0.06665
+image,00070353,0,blur,sigma 1.5,pick,True,0.5,1,0.02085,0.07379
+image,00070353,1,noise,sigma 25,pick,True,0.5,1,0.05384,0.11629
+image,00070353,2,jpeg,q 40,pick,True,0.5,1,0.00303,0.06952
+image,00838511_00838525,0,scale,x0.7,pick,True,0.0,1,0.00165,0.07802
+image,00838511_00838525,1,rotate,+3 deg,pick,True,-3.0,1,0.00354,0.07613
+image,00838511_00838525,2,blur,sigma 1.5,pick,True,0.0,1,0.02171,0.06823
+image,92657391,0,noise,sigma 25,pick,True,0.5,1,0.03495,0.17583
+image,92657391,1,jpeg,q 40,pick,True,0.5,1,0.00443,0.17651
+image,92657391,2,scale,x0.7,pick,True,0.5,1,0.00427,0.15724
+image,00851772_1780,0,rotate,-3 deg,pick,True,3.0,1,0.00168,0.08195
+image,00851772_1780,1,blur,sigma 1.5,pick,True,0.0,1,0.04739,0.06687
+image,00851772_1780,2,noise,sigma 25,pick,True,0.0,1,0.03503,0.098
+image,89867723,0,jpeg,q 40,pick,True,0.5,1,0.00117,0.06175
+image,89867723,1,scale,x0.7,pick,True,0.5,1,0.00346,0.0577
+image,89867723,2,rotate,-3 deg,pick,True,3.5,1,0.00114,0.05933
+image,87672097,0,blur,sigma 1.5,pick,True,0.5,1,0.02272,0.05373
+image,87672097,1,noise,sigma 25,pick,True,0.5,1,0.03836,0.05566
+image,87672097,2,jpeg,q 40,pick,True,0.5,1,0.00186,0.03469
+image,00865872,0,scale,x0.7,pick,True,0.25,1,0.00678,0.05855
+image,00865872,1,rotate,-3 deg,pick,True,3.25,1,0.00112,0.05972
+image,00865872,2,blur,sigma 1.5,pick,True,0.25,1,0.03106,0.05907
+image,0011974919,0,noise,sigma 25,pick,True,0.0,1,0.03234,0.10042
+image,0011974919,1,jpeg,q 40,pick,True,0.0,1,0.00098,0.10376
+image,0011974919,2,scale,x0.7,pick,True,0.0,1,0.00774,0.10617
+image,0060036622,0,rotate,+3 deg,pick,True,-3.0,1,0.0018,0.0592
+image,0060036622,1,blur,sigma 1.5,pick,True,0.0,1,0.04011,0.06201
+image,0060036622,2,noise,sigma 25,pick,True,0.0,1,0.05268,0.07255
+image,91361993,0,jpeg,q 40,pick,True,-0.5,1,0.00269,0.04438
+image,91361993,1,scale,x0.7,pick,True,-0.25,1,0.01025,0.05429
+image,91361993,2,rotate,+3 deg,pick,True,-3.5,1,0.00091,0.04602
+image,92327794,0,blur,sigma 1.5,pick,True,-0.5,1,0.03179,0.05941
+image,92327794,1,noise,sigma 25,pick,True,-0.5,1,0.03205,0.07038
+image,92327794,2,jpeg,q 40,pick,True,-0.5,1,0.00109,0.04824
+image,81186212,0,scale,x0.7,pick,True,0.25,1,0.00287,0.05141
+image,81186212,1,rotate,+3 deg,pick,True,-2.75,1,0.001,0.05174
+image,81186212,2,blur,sigma 1.5,pick,True,0.25,1,0.02908,0.06018
+image,0001463282,0,noise,sigma 25,pick,True,0.0,1,0.03243,0.08153
+image,0001463282,1,jpeg,q 40,pick,True,0.0,1,0.00141,0.05593
+image,0001463282,2,scale,x0.7,pick,True,0.0,1,0.00496,0.05035
+image,12825369,0,rotate,+3 deg,pick,True,-3.0,1,0.0027,0.06864
+image,12825369,1,blur,sigma 1.5,pick,False,0.0,1,0.03054,0.05708
+image,12825369,2,noise,sigma 25,pick,True,0.0,1,0.03269,0.08397
+image,0011845203,0,jpeg,q 40,pick,True,-0.75,1,0.00359,0.06377
+image,0011845203,1,scale,x0.7,pick,True,-0.75,1,0.01177,0.05216
+image,0011845203,2,rotate,-3 deg,pick,True,2.25,1,0.00135,0.05715
+image,0011973451,0,blur,sigma 1.5,pick,True,0.0,1,0.05291,0.1537
+image,0011973451,1,noise,sigma 25,pick,True,0.0,1,0.05155,0.18423
+image,0011973451,2,jpeg,q 40,pick,True,0.0,1,0.00235,0.15748
+image,0060029036,0,scale,x0.7,pick,True,0.0,1,0.00358,0.0516
+image,0060029036,1,rotate,+3 deg,pick,True,-2.75,1,0.00366,0.0561
+image,0060029036,2,blur,sigma 1.5,pick,True,0.0,1,0.02751,0.06414
+image,0011859695,0,noise,sigma 25,pick,True,-0.75,1,0.05355,0.07522
+image,0011859695,1,jpeg,q 40,pick,True,-0.75,1,0.00279,0.05078
+image,0011859695,2,scale,x0.7,pick,True,-0.75,1,0.00562,0.05153
+image,0001123541,0,rotate,+3 deg,report,True,-3.25,1,0.00036,0.06093
+image,0001123541,1,blur,sigma 1.5,report,True,0.0,1,0.01872,0.0523
+image,0001123541,2,noise,sigma 25,report,True,-0.25,1,0.02593,0.05677
+image,71341634,0,jpeg,q 40,report,True,-2.0,1,0.00045,0.05098
+image,71341634,1,scale,x0.7,report,True,-2.0,1,0.00343,0.04787
+image,71341634,2,rotate,+3 deg,report,True,-5.0,1,0.00038,0.04874
+image,0060308461,0,blur,sigma 1.5,report,True,0.0,1,0.0475,0.07626
+image,0060308461,1,noise,sigma 25,report,True,0.25,1,0.05016,0.0663
+image,0060308461,2,jpeg,q 40,report,True,0.25,1,0.00571,0.07052
+image,87533049,0,scale,x0.7,report,True,-0.5,1,0.00766,0.07132
+image,87533049,1,rotate,-3 deg,report,True,2.75,1,0.00019,0.06154
+image,87533049,2,blur,sigma 1.5,report,False,0.0,1,0.01487,0.07563
+image,0060262650,0,noise,sigma 25,report,True,0.0,1,0.01816,0.08339
+image,0060262650,1,jpeg,q 40,report,True,0.0,1,0.00087,0.06494
+image,0060262650,2,scale,x0.7,report,True,0.0,1,0.00614,0.06286
+image,0060000813,0,rotate,-3 deg,report,True,3.5,1,0.00051,0.07144
+image,0060000813,1,blur,sigma 1.5,report,True,0.5,1,0.03206,0.09825
+image,0060000813,2,noise,sigma 25,report,True,0.5,1,0.0413,0.10246
+image,0011899960,0,jpeg,q 40,report,True,0.0,1,0.0025,0.03785
+image,0011899960,1,scale,x0.7,report,True,0.0,1,0.00479,0.03805
+image,0011899960,2,rotate,-3 deg,report,True,3.0,1,0.00196,0.03886
+image,71366499,0,blur,sigma 1.5,report,False,0.0,1,0.04713,0.09723
+image,71366499,1,noise,sigma 25,report,True,-0.75,1,0.07472,0.12519
+image,71366499,2,jpeg,q 40,report,True,-0.75,1,0.00352,0.09042
+image,92081358_1359,0,scale,x0.7,report,True,-0.5,1,0.00379,0.07796
+image,92081358_1359,1,rotate,-3 deg,report,True,2.5,1,0.00092,0.08252
+image,92081358_1359,2,blur,sigma 1.5,report,True,-0.25,1,0.03902,0.08112
+image,0030031163,0,noise,sigma 25,report,True,0.0,1,0.04516,0.21062
+image,0030031163,1,jpeg,q 40,report,True,0.0,1,0.00364,0.21141
+image,0030031163,2,scale,x0.7,report,True,0.0,1,0.00108,0.19064
+image,88057519,0,rotate,-3 deg,report,True,2.75,1,0.00305,0.23238
+image,88057519,1,blur,sigma 1.5,report,True,-0.25,1,0.05534,0.21228
+image,88057519,2,noise,sigma 25,report,True,-0.25,1,0.09779,0.30934
+image,0012947358,0,jpeg,q 40,report,True,-0.75,1,0.00242,0.06996
+image,0012947358,1,scale,x0.7,report,True,-0.75,1,0.00523,0.07299
+image,0012947358,2,rotate,+3 deg,report,True,-3.75,1,0.00101,0.06754
+image,0001485288,0,blur,sigma 1.5,report,True,0.5,1,0.04044,0.07729
+image,0001485288,1,noise,sigma 25,report,True,0.5,1,0.0685,0.0898
+image,0001485288,2,jpeg,q 40,report,True,0.5,1,0.00278,0.0646
+image,0060080406,0,scale,x0.7,report,True,0.0,1,0.00543,0.05151
+image,0060080406,1,rotate,+3 deg,report,True,-3.0,1,0.00096,0.05276
+image,0060080406,2,blur,sigma 1.5,report,True,0.0,1,0.04154,0.06544
+image,81310636,0,noise,sigma 25,report,True,0.0,1,0.05431,0.07106
+image,81310636,1,jpeg,q 40,report,True,0.0,1,0.00223,0.05511
+image,81310636,2,scale,x0.7,report,True,0.0,1,0.00257,0.0555
+image,0001129658,0,rotate,-3 deg,report,True,3.0,1,0.0012,0.1592
+image,0001129658,1,blur,sigma 1.5,report,True,0.0,1,0.03156,0.16322
+image,0001129658,2,noise,sigma 25,report,True,0.0,1,0.04038,0.1588
+image,88547278_88547279,0,jpeg,q 40,report,True,0.25,1,0.00318,0.10519
+image,88547278_88547279,1,scale,x0.7,report,True,0.25,1,0.00116,0.11492
+image,88547278_88547279,2,rotate,-3 deg,report,True,3.25,1,0.00022,0.11311
+image,00922237,0,blur,sigma 1.5,report,True,-0.25,1,0.02465,0.06685
+image,00922237,1,noise,sigma 25,report,True,-0.25,1,0.00738,0.06339
+image,00922237,2,jpeg,q 40,report,True,-0.25,1,0.00049,0.05674
+image,0060214859,0,scale,x0.7,report,True,0.5,1,0.00286,0.05863
+image,0060214859,1,rotate,+3 deg,report,True,-2.5,1,0.00386,0.05652
+image,0060214859,2,blur,sigma 1.5,report,True,0.5,1,0.03664,0.05959
+image,93380187,0,noise,sigma 25,report,True,0.5,1,0.07706,0.1155
+image,93380187,1,jpeg,q 40,report,True,0.5,1,0.00181,0.05811
+image,93380187,2,scale,x0.7,report,True,0.5,1,0.00354,0.05317
+text,01150773_01150774,0,rotate,+3 deg,pick,True,-3.0,2,0.58961,0.5385
+text,01150773_01150774,1,blur,sigma 1.5,pick,True,0.0,1,0.43095,0.651
+text,01150773_01150774,2,noise,sigma 25,pick,True,0.0,1,0.44923,0.65227
+text,01408099_01408101,0,jpeg,q 40,pick,True,1.25,2,0.4466,0.43259
+text,01408099_01408101,1,scale,x0.7,pick,True,1.25,1,0.36535,0.43038
+text,01408099_01408101,2,rotate,-3 deg,pick,True,4.25,1,0.36849,0.44595
+text,00070353,0,blur,sigma 1.5,pick,True,0.5,7,0.63468,0.56343
+text,00070353,1,noise,sigma 25,pick,True,0.5,9,0.54398,0.46644
+text,00070353,2,jpeg,q 40,pick,True,0.5,13,0.59074,0.50352
+text,00838511_00838525,0,scale,x0.7,pick,True,0.0,1,0.52351,0.63348
+text,00838511_00838525,1,rotate,+3 deg,pick,True,-3.0,1,0.55563,0.58765
+text,00838511_00838525,2,blur,sigma 1.5,pick,True,0.0,6,0.76814,0.68289
+text,92657391,0,noise,sigma 25,pick,True,0.5,2,0.55773,0.55545
+text,92657391,1,jpeg,q 40,pick,True,0.5,1,0.43918,0.46582
+text,92657391,2,scale,x0.7,pick,True,0.5,1,0.38933,0.41519
+text,00851772_1780,0,rotate,-3 deg,pick,True,3.0,1,0.16104,0.5964
+text,00851772_1780,1,blur,sigma 1.5,pick,True,0.0,1,0.49708,0.61374
+text,00851772_1780,2,noise,sigma 25,pick,True,0.0,1,0.16731,0.57246
+text,89867723,0,jpeg,q 40,pick,True,0.5,3,0.44885,0.43259
+text,89867723,1,scale,x0.7,pick,True,0.5,14,0.60175,0.46533
+text,89867723,2,rotate,-3 deg,pick,True,3.5,6,0.51343,0.45394
+text,87672097,0,blur,sigma 1.5,pick,True,0.5,137,0.87291,0.6264
+text,87672097,1,noise,sigma 25,pick,True,0.5,2,0.47307,0.46187
+text,87672097,2,jpeg,q 40,pick,True,0.5,2,0.47313,0.46136
+text,00865872,0,scale,x0.7,pick,True,0.25,5,0.66727,0.53836
+text,00865872,1,rotate,-3 deg,pick,True,3.25,7,0.55734,0.45837
+text,00865872,2,blur,sigma 1.5,pick,True,0.25,10,0.67236,0.58396
+text,0011974919,0,noise,sigma 25,pick,True,0.0,1,0.48325,0.6008
+text,0011974919,1,jpeg,q 40,pick,True,0.0,1,0.42655,0.51746
+text,0011974919,2,scale,x0.7,pick,True,0.0,1,0.55778,0.59667
+text,0060036622,0,rotate,+3 deg,pick,True,-3.0,1,0.39049,0.58149
+text,0060036622,1,blur,sigma 1.5,pick,True,0.0,1,0.34783,0.55508
+text,0060036622,2,noise,sigma 25,pick,True,0.0,1,0.36664,0.58116
+text,91361993,0,jpeg,q 40,pick,True,-0.5,16,0.60874,0.42388
+text,91361993,1,scale,x0.7,pick,True,-0.25,10,0.62307,0.55008
+text,91361993,2,rotate,+3 deg,pick,True,-3.5,14,0.569,0.38074
+text,92327794,0,blur,sigma 1.5,pick,True,-0.5,43,0.68215,0.59992
+text,92327794,1,noise,sigma 25,pick,True,-0.5,1,0.39195,0.4688
+text,92327794,2,jpeg,q 40,pick,True,-0.5,1,0.37964,0.47347
+text,81186212,0,scale,x0.7,pick,True,0.25,1,0.46812,0.51922
+text,81186212,1,rotate,+3 deg,pick,True,-2.75,1,0.40695,0.47898
+text,81186212,2,blur,sigma 1.5,pick,True,0.25,1,0.41213,0.47122
+text,0001463282,0,noise,sigma 25,pick,True,0.0,3,0.43724,0.37827
+text,0001463282,1,jpeg,q 40,pick,True,0.0,3,0.47758,0.43924
+text,0001463282,2,scale,x0.7,pick,True,0.0,4,0.43562,0.3647
+text,12825369,0,rotate,+3 deg,pick,True,-3.0,1,0.48506,0.58782
+text,12825369,1,blur,sigma 1.5,pick,False,0.0,1,0.5713,0.65557
+text,12825369,2,noise,sigma 25,pick,True,0.0,1,0.51899,0.60393
+text,0011845203,0,jpeg,q 40,pick,True,-0.75,1,0.36078,0.38231
+text,0011845203,1,scale,x0.7,pick,True,-0.75,13,0.61664,0.53465
+text,0011845203,2,rotate,-3 deg,pick,True,2.25,1,0.41677,0.42955
+text,0011973451,0,blur,sigma 1.5,pick,True,0.0,6,0.60246,0.51661
+text,0011973451,1,noise,sigma 25,pick,True,0.0,1,0.38347,0.41392
+text,0011973451,2,jpeg,q 40,pick,True,0.0,2,0.39663,0.3962
+text,0060029036,0,scale,x0.7,pick,True,0.0,2,0.5542,0.54791
+text,0060029036,1,rotate,+3 deg,pick,True,-2.75,2,0.5733,0.56034
+text,0060029036,2,blur,sigma 1.5,pick,True,0.0,1,0.53169,0.54669
+text,0011859695,0,noise,sigma 25,pick,True,-0.75,6,0.59006,0.49926
+text,0011859695,1,jpeg,q 40,pick,True,-0.75,1,0.49577,0.57372
+text,0011859695,2,scale,x0.7,pick,True,-0.75,6,0.63748,0.59979
+text,0001123541,0,rotate,+3 deg,report,True,-3.25,9,0.58146,0.50658
+text,0001123541,1,blur,sigma 1.5,report,True,0.0,79,0.87017,0.75465
+text,0001123541,2,noise,sigma 25,report,True,-0.25,6,0.64259,0.56484
+text,71341634,0,jpeg,q 40,report,True,-2.0,1,0.49888,0.50869
+text,71341634,1,scale,x0.7,report,True,-2.0,4,0.62864,0.61687
+text,71341634,2,rotate,+3 deg,report,True,-5.0,1,0.60874,0.63601
+text,0060308461,0,blur,sigma 1.5,report,True,0.0,2,0.33571,0.33481
+text,0060308461,1,noise,sigma 25,report,True,0.25,1,0.18301,0.1886
+text,0060308461,2,jpeg,q 40,report,True,0.25,1,0.17205,0.17899
+text,87533049,0,scale,x0.7,report,True,-0.5,6,0.54872,0.49047
+text,87533049,1,rotate,-3 deg,report,True,2.75,5,0.49373,0.4512
+text,87533049,2,blur,sigma 1.5,report,False,0.0,3,0.37453,0.34105
+text,0060262650,0,noise,sigma 25,report,True,0.0,2,0.61921,0.6183
+text,0060262650,1,jpeg,q 40,report,True,0.0,3,0.6994,0.65389
+text,0060262650,2,scale,x0.7,report,True,0.0,7,0.78913,0.68893
+text,0060000813,0,rotate,-3 deg,report,True,3.5,1,0.44619,0.54843
+text,0060000813,1,blur,sigma 1.5,report,True,0.5,1,0.57644,0.59699
+text,0060000813,2,noise,sigma 25,report,True,0.5,1,0.45668,0.556
+text,0011899960,0,jpeg,q 40,report,True,0.0,17,0.65706,0.5609
+text,0011899960,1,scale,x0.7,report,True,0.0,6,0.64597,0.60723
+text,0011899960,2,rotate,-3 deg,report,True,3.0,31,0.70405,0.59459
+text,71366499,0,blur,sigma 1.5,report,False,0.0,65,0.91713,0.75779
+text,71366499,1,noise,sigma 25,report,True,-0.75,18,0.59187,0.48447
+text,71366499,2,jpeg,q 40,report,True,-0.75,8,0.60657,0.57224
+text,92081358_1359,0,scale,x0.7,report,True,-0.5,5,0.57952,0.53252
+text,92081358_1359,1,rotate,-3 deg,report,True,2.5,1,0.37174,0.49311
+text,92081358_1359,2,blur,sigma 1.5,report,True,-0.25,21,0.59284,0.44015
+text,0030031163,0,noise,sigma 25,report,True,0.0,1,0.30053,0.62988
+text,0030031163,1,jpeg,q 40,report,True,0.0,1,0.28142,0.60939
+text,0030031163,2,scale,x0.7,report,True,0.0,1,0.36238,0.67505
+text,88057519,0,rotate,-3 deg,report,True,2.75,2,0.50015,0.48599
+text,88057519,1,blur,sigma 1.5,report,True,-0.25,3,0.67993,0.65668
+text,88057519,2,noise,sigma 25,report,True,-0.25,1,0.47305,0.49897
+text,0012947358,0,jpeg,q 40,report,True,-0.75,1,0.43349,0.52644
+text,0012947358,1,scale,x0.7,report,True,-0.75,1,0.53085,0.61319
+text,0012947358,2,rotate,+3 deg,report,True,-3.75,1,0.50439,0.59367
+text,0001485288,0,blur,sigma 1.5,report,True,0.5,8,0.51353,0.37809
+text,0001485288,1,noise,sigma 25,report,True,0.5,4,0.41636,0.29522
+text,0001485288,2,jpeg,q 40,report,True,0.5,4,0.39302,0.29347
+text,0060080406,0,scale,x0.7,report,True,0.0,4,0.54787,0.50876
+text,0060080406,1,rotate,+3 deg,report,True,-3.0,1,0.37221,0.48791
+text,0060080406,2,blur,sigma 1.5,report,True,0.0,1,0.48064,0.51552
+text,81310636,0,noise,sigma 25,report,True,0.0,1,0.51096,0.57066
+text,81310636,1,jpeg,q 40,report,True,0.0,1,0.47477,0.5507
+text,81310636,2,scale,x0.7,report,True,0.0,2,0.54686,0.54354
+text,0001129658,0,rotate,-3 deg,report,True,3.0,1,0.34732,0.36442
+text,0001129658,1,blur,sigma 1.5,report,True,0.0,33,0.8061,0.7241
+text,0001129658,2,noise,sigma 25,report,True,0.0,4,0.44711,0.43033
+text,88547278_88547279,0,jpeg,q 40,report,True,0.25,3,0.63011,0.55594
+text,88547278_88547279,1,scale,x0.7,report,True,0.25,11,0.65866,0.59896
+text,88547278_88547279,2,rotate,-3 deg,report,True,3.25,4,0.53834,0.50808
+text,00922237,0,blur,sigma 1.5,report,True,-0.25,27,0.77137,0.5926
+text,00922237,1,noise,sigma 25,report,True,-0.25,52,0.83239,0.52081
+text,00922237,2,jpeg,q 40,report,True,-0.25,41,0.7682,0.52037
+text,0060214859,0,scale,x0.7,report,True,0.5,3,0.55216,0.54219
+text,0060214859,1,rotate,+3 deg,report,True,-2.5,7,0.58398,0.51784
+text,0060214859,2,blur,sigma 1.5,report,True,0.5,11,0.64665,0.54521
+text,93380187,0,noise,sigma 25,report,True,0.5,1,0.43079,0.43652
+text,93380187,1,jpeg,q 40,report,True,0.5,1,0.37394,0.39937
+text,93380187,2,scale,x0.7,report,True,0.5,6,0.37668,0.35492

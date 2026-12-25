@@ -22,6 +22,7 @@ python -m scripts.run_ocr_eval          # OCR on FUNSD test: threshold table, ch
 python -m scripts.run_cascade_eval --plan   # Stage 2 models: which have keys, calls still needed
 python -m scripts.run_cascade_eval          # full cascade per model (needs OPENAI_API_KEY / META_API_KEY in .env)
 python -m scripts.run_template_eval         # Stage A: FUNSD template memory, image vs text embedding (downloads ~700 MB of models once)
+python -m scripts.run_robustness_eval       # Stage A: 120 OpenCV-degraded copies of 40 train forms vs the memory
 ```
 
 `EXTRACTOR=stub` returns a fixed sample form, so everything works with no key or GPU.

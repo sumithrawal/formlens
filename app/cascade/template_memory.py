@@ -242,3 +242,9 @@ class TemplateMemory:
     def lookup(self, png: bytes, text: str | None = None, exclude: Sequence[str] = ()) -> LookupResult:
         return lookup_vector(self.conn, self.kind, self.embed_page(png, text),
                              self.cfg.zones[self.kind], self.cfg.top_k, exclude)
+
+    def fields(self, template_id: str) -> list[dict[str, Any]]:
+        """The stored field list of a confirmed template ([] if it is not confirmed any more)."""
+        row = self.conn.execute("SELECT fields FROM form_templates WHERE id = %s AND status = 'confirmed'",
+                                (template_id,)).fetchone()
+        return list(row[0]) if row and row[0] else []

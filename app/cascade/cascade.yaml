@@ -96,6 +96,8 @@ template_memory:
   jaccard_match: 0.8                # ground truth: two forms are "the same template" if their label sets overlap this much
   reuse_min_precision: 0.95         # validation rule for the reuse threshold (same bar as field accuracy)
   partial_min_hit_rate: 0.5         # validation rule for the partial threshold: a true match in the top 3 at least this often
+  # Robustness eval (Phase 4b) picked image reuse <= 0.0538 on degraded copies of the SAME page, but on
+  # different forms (leave-one-out) that cut-off reuses 45 forms and only 8 are right, so reuse stays off.
   zones:
     image: {reuse: 0.0, partial: 0.0394}   # picked on validation 2026-12-25: no reuse distance reaches 0.95 precision
     text: {reuse: 0.0, partial: 0.0}        # no partial distance reaches a 0.5 hit rate either

@@ -231,5 +231,33 @@ Result (`reports/template_memory_results.csv`, `template_memory_distances.png`):
 - Next: needs a dataset with repeated templates (real clinic scans) before reuse can be turned
   on; field regions per template would let stages 1/2 read crops.
 
+### Phase 4b (Stage A wired in + robustness): result, 2026-12-25
+
+Wiring: `prepare` / `run_document` take `memory=` (anything with `lookup(png)` and
+`fields(template_id)`, e.g. `TemplateMemory`) and `pick=` (a person choosing among the top 3).
+After Stage 0, `choose_template` decides: reuse -> the stored template's fields; partial -> the
+person's pick, or today's fields if nobody picks; cold -> today's fields. A lookup error, a
+template with no fields, a pick outside the candidates or an unreadable page also fall back to
+today's fields. The decision (`DocumentRun.template`) keeps zone, distance and top 3 for the
+audit. Stored FUNSD templates have no label boxes, so a reused template sends every field to
+Stage 2 (OCR has no box to read from) until templates store field regions.
+
+Robustness (`scripts/run_robustness_eval.py`, notes ch 35): 40 train forms x 3 OpenCV copies
+(rotate +-3 deg, Gaussian blur sigma 1.5, noise sigma 25, JPEG q=40, scale 0.7; 24 per type),
+each through Stage 0 and queried against the 149-form memory. True match = the source form
+(plus Jaccard >= 0.8 partners).
+- Image: hit@1 = 1.00 for every type. Median distance to the true match: rotate 0.001 (Stage 0
+  deskews it back), jpeg 0.002, scale 0.004, blur 0.032, noise 0.041; the median nearest wrong
+  form is 0.058-0.094. Blur and noise push the true match up to ~0.05-0.10, which overlaps the
+  closest wrong forms seen elsewhere (min 0.035), though within each query the source still won.
+- Text (OCR words): hit@1 0.43, hit@3 0.60; blur and scale hurt most (OCR loses words).
+- Reuse threshold re-picked on the copies of 20 forms: image <= 0.0538 (60/60 correct); on the
+  other 20 forms it reuses 54 of 60 copies, all correct. Text <= 0.361: 5 of 10 correct.
+- Cross-check: the same image threshold on Phase 4's leave-one-out queries (different forms)
+  would reuse 45 forms and only 8 are right (precision 0.18). Copies of the same page are much
+  easier than a new fill of the same layout, so `cascade.yaml` keeps reuse off. The 0.0538
+  number holds for "the same page scanned again", not for "a new form of a known layout".
+- 3 of the 24 blurred copies fail Stage 0's blur check; in the cascade they would skip Stage A.
+
 Open questions: which OCR engine; whether confirmed templates should store field regions
 (bounding boxes) so stages 1 and 2 can read crops; human review cost per field in INR.

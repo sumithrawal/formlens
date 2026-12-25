@@ -121,7 +121,7 @@ def calibrate_runs(runs: list[DocumentRun], cal: Calibrator) -> list[DocumentRun
     for r in runs:
         vision = {k: (v if v.error else replace(v, confidence=min(1.0, max(0.0, cal(v.raw["raw_confidence"])))))
                   for k, v in r.vision.items()}
-        out.append(DocumentRun(r.fields, r.readable, r.png, r.ocr, vision))
+        out.append(DocumentRun(r.fields, r.readable, r.png, r.ocr, vision, r.template))
     return out
 
 

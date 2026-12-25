@@ -33,5 +33,6 @@ Cost-aware extraction cascade (branch `cascade`): read the design before changin
 - Stage A `app/cascade/template_memory.py` (migration 003: `image_embedding` 512 CLIP,
   `text_embedding` 384 MiniLM, HNSW cosine; embeddings only on confirmed templates, enforced by
   CHECK). Eval: `python -m scripts.run_template_eval` (zones picked on leave-one-out train).
-  Not wired into `cascade.py` yet.
+  Wired into `cascade.py` (`memory=`, `pick=`; reuse / partial / cold, every Stage A problem falls
+  back to the caller's fields). Robustness: `python -m scripts.run_robustness_eval`.
 - Not built yet: a production (non-eval) cascade runner.
