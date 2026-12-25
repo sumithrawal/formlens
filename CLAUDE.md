@@ -22,6 +22,8 @@ Cost-aware extraction cascade (branch `cascade`): read the design before changin
 - Stage 0 `app/cascade/preprocess.py` (blur check, deskew; boxes follow via `map_box`),
   Stage 1 `app/cascade/ocr_stage.py` (Tesseract + label rule; needs apt `tesseract-ocr`).
   Value equality lives only in `app/cascade/normalize.py`; use `values_match` everywhere.
+  Gold errata `data/funsd_errata.csv` (`app/cascade/errata.py`): reports show official (headline,
+  used for every decision) and audited (biased upward: only model disagreements were checked).
 - Calibration: `python -m scripts.fit_ocr_calibration` (train) -> `models/ocr_calibration.pkl`
   (git-ignored); eval: `python -m scripts.run_ocr_eval` (test; writes attempts, MLflow).
 - Stage 2 `app/cascade/vision_stage.py` + `app/cascade/providers.py` (OpenAI-compatible providers from `cascade.yaml`;

@@ -18,6 +18,12 @@ _ISO_DATE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")                        
 _MDY_WORDS = re.compile(r"^([a-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{2}|\d{4})$")  # march 4, 1999
 _DMY_WORDS = re.compile(r"^(\d{1,2})\s+([a-z]{3})[a-z]*\.?,?\s+(\d{2}|\d{4})$")  # 4 march 1999
 _DIGIT_SEP_SPACES = re.compile(r"(?<=\d)\s*([/.\-])\s*(?=\d)")        # "9/ 3/ 92" -> "9/3/92"
+# Class-(b) rules from the 2026-12-25 error analysis (docs/DESIGN.md). Each is symmetric (applied to
+# both sides) and none merges "." with ",": 311.455 (a decimal) never equals 311,455.
+_LETTER_DIGIT = re.compile(r"(?<=[a-z])(?=\d)")                      # "march3" -> "march 3"
+_COMMA_SPACES = re.compile(r"(?<=\d)\s*,\s*(?=\d{3}(?!\d))")         # "58 ,000", "270, 000" -> "58,000"
+_SPACE_THOUSANDS = re.compile(r"^([$₹£€]?\s*-?\d{1,3})((?: \d{3})+)(\.\d+)?$")   # "21 017", "$100 600"
+_SPACE_DATE = re.compile(r"^(\d{1,2}) (\d{1,2}) (\d{2}|\d{4})$")       # "11 18 83" -> "11/18/83"
 _PUNCT = re.compile(r"[^\w\s]")
 _NUMBER = re.compile(r"^[$₹£€]?\s*-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$")
 
@@ -56,24 +62,56 @@ def _as_number(s: str) -> str | None:
     return f"{d:f}"
 
 
+def _prepare(value: str | None) -> str | None:
+    """Trim, collapse spaces, case-fold, and the separator clean-ups that are always safe."""
+    if value is None:
+        return None
+    s = " ".join(unicodedata.normalize("NFKC", str(value)).split()).casefold()
+    s = _DIGIT_SEP_SPACES.sub(r"\1", s)
+    s = _LETTER_DIGIT.sub(" ", s)
+    return _COMMA_SPACES.sub(",", s) or None
+
+
+def _space_rules(s: str) -> str:
+    """'21 017' -> '21,017', '11 18 83' -> '11/18/83': a space read as a separator."""
+    s = _SPACE_THOUSANDS.sub(lambda m: m[1] + m[2].replace(" ", ",") + (m[3] or ""), s)
+    return _SPACE_DATE.sub(r"\1/\2/\3", s)
+
+
+def _text(s: str) -> str | None:
+    return " ".join(_PUNCT.sub(" ", s).split()) or None
+
+
 def normalize_value(value: str | None) -> str | None:
     """Trim, collapse spaces, case-fold, then canonical dates (YYYY-MM-DD) and numbers.
 
     Anything that is not a date or number also loses its punctuation: scanned answer keys and
     OCR disagree constantly about stray commas and full stops ("P, Harper" vs "P. Harper").
     """
-    if value is None:
+    s = _prepare(value)
+    if s is None:
         return None
-    s = " ".join(unicodedata.normalize("NFKC", str(value)).split()).casefold()
-    s = _DIGIT_SEP_SPACES.sub(r"\1", s)
-    if not s:
-        return None
-    if canonical := _as_date(s) or _as_number(s):
+    if canonical := _as_date(s := _space_rules(s)) or _as_number(s):
         return canonical
-    return " ".join(_PUNCT.sub(" ", s).split()) or None
+    return _text(s)
 
 
 def values_match(predicted: str | None, expected: str | None) -> bool:
-    """True when both normalise to the same non-empty value."""
-    p = normalize_value(predicted)
-    return p is not None and p == normalize_value(expected)
+    """True when both normalise to the same non-empty value.
+
+    One more case: a value that is a number or date ONLY because a space was read as a separator
+    ("642 149") also matches the same characters written as plain text ("642-149", an ID). It
+    never matches a different number this way: "1 000" still differs from "1.000".
+    """
+    p, e = normalize_value(predicted), normalize_value(expected)
+    if p is None or e is None:
+        return False
+    if p == e:
+        return True
+    pp, ep = _prepare(predicted), _prepare(expected)
+    for a, b in ((pp, ep), (ep, pp)):
+        spaced = _space_rules(a) != a and (_as_date(_space_rules(a)) or _as_number(_space_rules(a)))
+        other_plain = not (_as_date(_space_rules(b)) or _as_number(_space_rules(b)))
+        if spaced and other_plain and _text(a) == _text(b):
+            return True
+    return False

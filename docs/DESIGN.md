@@ -286,5 +286,28 @@ Deploy: push vs pull.
   when the box pulls, not the moment main changes, and CI can't see whether the deploy worked
   (the health check runs on the box). Rollback = deploy an older `:<sha>` tag.
 
+### Phase 6 (normaliser, refit, gold audit), 2026-12-25
+
+Normaliser (`app/cascade/normalize.py`), from the error analysis: spaces beside a thousands
+separator ("58 ,000"), a space as a thousands separator ("21 017", "$100 600"), spaces as date
+separators ("11 18 83"), and a missing letter-digit space ("March3"). Not added: a digits-only
+date rule ("11/1381"), and "." stays distinct from "," (311.455 is not 311,455). A number read
+only through the space rule ("642 149") still matches the same text written another way ("642-149",
+an ID), but never a different number. Across all 2,022 cached Stage 2 answers, 18 comparisons
+became matches and 2 stopped matching: both are the model writing "," for a decimal point
+("-14,165,00" for "-14, 165. 00"), which the old punctuation stripping had let through.
+
+Refit (cache only, 0 calls): OCR raw accuracy 31.4%, ECE on test 0.285 -> 0.083. Vision
+calibration now pools ember's raw 0.98/0.99 at 0.907/0.938, so 0.85 and 0.90 accept the same
+179 validation fields at 0.927. No threshold meets 0.95 on validation, so the floor stays a
+reported target. (The 0.980 at 0.90 estimated by rescoring alone did not survive the refit.)
+
+Gold audit: `data/funsd_errata.csv`, 21 corrected gold values (typos, wrong links, ambiguous),
+each with the evidence from the scan. Every report shows "official FUNSD" (headline, and the only
+score used to choose thresholds, models or gate CI) and "audited". The audit only checked
+machine-accepted fields where the model disagreed, so the audited score is biased upward. Audited,
+validation reaches 0.989 at 0.85, which is a statement about FUNSD's gold, not a reason to pick a
+threshold.
+
 Open questions: which OCR engine; whether confirmed templates should store field regions
 (bounding boxes) so stages 1 and 2 can read crops; human review cost per field in INR.

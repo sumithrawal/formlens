@@ -141,10 +141,10 @@ def test_gate_needs_a_baseline_and_keeps_a_correct_document():
 def test_markdown_shows_the_target_and_the_gate():
     cur = {"accepted_accuracy": 0.886, "inr_per_correct_doc": 9.64, "live_calls": 0}
     md = markdown(cur, BASE, 0.95, [])
-    assert "accepted-field accuracy ≥ 0.95: ❌ not met" in md and "**Gate: PASS**" in md
+    assert "accepted-field accuracy ≥ 0.95: ❌ not met official" in md and "**Gate: PASS**" in md
     md = markdown({**cur, "accepted_accuracy": 0.97}, BASE, 0.95, ["too dear"])
     assert "✅ met" in md and "**Gate: FAIL**" in md and "- too dear" in md
-    assert "| Accepted-field accuracy | 0.9700 | 0.9000 |" in md
+    assert "| Accepted-field accuracy (official FUNSD) | 0.9700 | 0.9000 |" in md
 
 
 # ---------- the committed fixtures ----------
@@ -174,3 +174,21 @@ def test_smoke_run_reproduces_the_baseline(conn):
     assert result["live_calls"] == 0 and result["replayed_responses"] == base["replayed_responses"]
     for k in ("accepted", "accepted_correct", "human", "correct_docs", "accepted_accuracy", "inr_per_correct_doc"):
         assert result[k] == base[k], k
+
+
+def test_errata_swap_only_listed_fields(tmp_path):
+    from app.cascade.errata import audited, load_errata
+    f = tmp_path / "e.csv"
+    f.write_text("# comment line\nsplit,form,field,official_gold,audited_gold,kind,evidence\n"
+                 "test,formA,date,B-17-88,8-17-88,typo,scan reads 8-17-88\n")
+    e = load_errata(f)
+    assert e == {("formA", "date"): "8-17-88"}
+    assert audited({"date": "B-17-88", "to": "x"}, "formA", e) == {"date": "8-17-88", "to": "x"}
+    assert audited({"date": "B-17-88"}, "formB", e) == {"date": "B-17-88"}
+    assert load_errata(tmp_path / "missing.csv") == {}
+
+
+def test_committed_errata_file_is_well_formed():
+    from app.cascade.errata import ERRATA, load_errata
+    e = load_errata(ERRATA)
+    assert len(e) == 21 and all(v for v in e.values())

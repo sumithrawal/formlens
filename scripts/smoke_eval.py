@@ -31,6 +31,7 @@ import psycopg
 from app.cascade.calibration import PointsCalibrator
 from app.cascade.cascade import run_document
 from app.cascade.config import load_config
+from app.cascade.errata import audited, load_errata
 from app.cascade.ocr_stage import OcrStage
 from app.cascade.preprocess import preprocess
 from app.cascade.replay import ReplayEmbedder, ReplayMiss, ReplayStore, ReplayVisionStage, memory_rows
@@ -127,8 +128,12 @@ def markdown(current: dict, baseline: dict | None, floor: float, fails: list[str
         return "-" if v is None else (f"{v:.{p}f}" if isinstance(v, float) else str(v))
     b = baseline or {}
     target = {True: "✅ met", False: "❌ not met", None: "- (nothing accepted)"}[meets_floor(current, floor)]
-    rows = [("Accepted-field accuracy", "accepted_accuracy", "gate: no drop vs baseline"),
-            ("₹ per correct document", "inr_per_correct_doc", f"gate: ≤ baseline +{MAX_COST_RISE:.0%}"),
+    a = current.get("audited_accepted_accuracy")
+    a_target = "-" if a is None else ("✅ met" if a >= floor else "❌ not met")
+    rows = [("Accepted-field accuracy (official FUNSD)", "accepted_accuracy", "gate: no drop vs baseline"),
+            ("₹ per correct document (official)", "inr_per_correct_doc", f"gate: ≤ baseline +{MAX_COST_RISE:.0%}"),
+            ("Accepted-field accuracy (audited gold*)", "audited_accepted_accuracy", "report only"),
+            ("₹ per correct document (audited gold*)", "audited_inr_per_correct_doc", "report only"),
             ("Fields machine-accepted", "accepted", ""), ("Accepted and correct", "accepted_correct", ""),
             ("Fields to a person", "human", ""), ("Fully correct documents", "correct_docs", ""),
             ("Model ₹ (notional, 10 docs)", "model_inr", ""), ("Live model calls", "live_calls", "must be 0")]
@@ -136,7 +141,10 @@ def markdown(current: dict, baseline: dict | None, floor: float, fails: list[str
              "| Metric | This run | Baseline | Rule |", "|---|---|---|---|"]
     lines += [f"| {name} | {f(current.get(k))} | {f(b.get(k))} | {rule} |" for name, k, rule in rows]
     zones = current.get("stage_a_zones") or {}
-    lines += ["", f"**Target** (reported, not gating yet): accepted-field accuracy ≥ {floor:.2f}: {target}", "",
+    lines += ["", f"**Target** (reported, not gating yet): accepted-field accuracy ≥ {floor:.2f}: {target} official, "
+              f"{a_target} audited*", "",
+              "*Audited gold = official FUNSD with `data/funsd_errata.csv` applied. Only fields where the model "
+              "disagreed were checked, so the audited score is biased upward.", "",
               f"Stage A zones: {', '.join(f'{z} {n}' for z, n in sorted(zones.items())) or '-'}; "
               f"model {current.get('model')}; Stage 2 threshold {current.get('stage2_threshold')}.", ""]
     lines.append("**Gate: PASS** (no regression against the baseline)" if not fails
@@ -168,6 +176,10 @@ def run_smoke(conn: psycopg.Connection, fixtures: Path = FIXTURES, zpath: Path =
     if vision.stats.calls:
         raise ReplayMiss(f"{vision.stats.calls} live calls were made")
     result = score(runs, [f.gold for f in forms], t1, t2, vcfg.human_review_inr_per_field)
+    errata = load_errata()        # audited gold: reported next to the official score, never gated on
+    aud = score(runs, [audited(f.gold, f.stem, errata) for f in forms], t1, t2, vcfg.human_review_inr_per_field)
+    result.update({f"audited_{k}": aud[k] for k in ("accepted_accuracy", "accepted_correct", "correct_docs",
+                                                   "inr_per_correct_doc")})
     result.update(model=spec.id, stage2_threshold=t2, live_calls=vision.stats.calls,
                   replayed_responses=vision.stats.cache_hits,
                   stage_a_zones=dict(Counter(r.template.zone for r in runs if r.template)),

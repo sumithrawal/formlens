@@ -72,7 +72,13 @@ baseline in the same PR.
 
 Baseline history: 2026-12-25 first baseline (human ₹5.00/field placeholder, ₹57.30 per correct
 document); 2026-12-25 refreshed after `human_review_inr_per_field` was set to ₹0.83 (assumption:
-₹300/hour reviewer, ~10 s per field): ₹9.64 per correct document, accuracy unchanged at 0.886.
+₹300/hour reviewer, ~10 s per field): ₹9.64 per correct document, accuracy unchanged at 0.886;
+2026-12-25 refreshed after the class-(b) normaliser rules and the calibration refit (the committed
+calibrators changed): accuracy 0.900 official / 0.957 audited, ₹6.41 per correct document official.
+
+The PR comment shows two scores: official FUNSD gold (gated on, and the headline) and audited gold
+(`data/funsd_errata.csv` applied; report only). The audit checked only fields where the model
+disagreed with the gold, so the audited score is biased upward and never decides anything.
 
 ## CD (`.github/workflows/cd.yml`): every push to main
 

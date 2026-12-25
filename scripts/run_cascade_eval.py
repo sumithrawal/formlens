@@ -27,6 +27,7 @@ import psycopg
 from app.cascade.calibration import Calibrator, expected_calibration_error
 from app.cascade.cascade import DocumentRun, add_vision, prepare
 from app.cascade.config import load_config
+from app.cascade.errata import audited, load_errata
 from app.cascade.normalize import values_match
 from app.cascade.ocr_stage import OcrStage
 from app.cascade.store import save_attempts
@@ -162,6 +163,17 @@ def sweep(runs: list[DocumentRun], golds: list[dict[str, str]], t1: float, vcfg:
             "correct_docs": correct_docs, "docs": n_docs,
             "inr_per_correct_doc": round(total / correct_docs, 4) if correct_docs else None,
         })
+    return rows
+
+
+AUDITED_KEYS = ("accepted_accuracy", "correct_docs", "inr_per_correct_doc")
+
+
+def add_audited(rows: list[dict], audited_rows: list[dict]) -> list[dict]:
+    """Put the audited-gold numbers next to the official ones (same thresholds, same order).
+    Thresholds and the model are still chosen on the official numbers only."""
+    for r, a in zip(rows, audited_rows, strict=True):
+        r.update({f"audited_{k}": a[k] for k in AUDITED_KEYS})
     return rows
 
 
@@ -303,6 +315,9 @@ def main() -> None:
     by_model: dict[str, tuple[list[dict], list[dict]]] = {}
     golds = [d.gold for d in test_docs]
     val_golds = [d.gold for d in calib_docs[n_cal:]]
+    errata = load_errata()
+    a_golds = [audited(d.gold, Path(d.path).stem, errata) for d in test_docs]
+    a_val_golds = [audited(d.gold, Path(d.path).stem, errata) for d in calib_docs[n_cal:]]
     for model_id, mr in finished.items():
         cal_runs = calibrate_runs(mr.test, mr.calibrator)
         raw = [v.raw["raw_confidence"] for r in mr.test for v in r.vision.values() if not v.error]
@@ -310,8 +325,11 @@ def main() -> None:
         ok = [values_match(v.value, d.gold[k]) for r, d in zip(mr.test, test_docs)
               for k, v in r.vision.items() if not v.error]
         mr.ece_raw, mr.ece_cal = expected_calibration_error(raw, ok), expected_calibration_error(calc, ok)
-        val_rows = sweep(calibrate_runs(mr.calib[n_cal:], mr.calibrator), val_golds, t1, vcfg, model_id)
-        by_model[model_id] = val_rows, sweep(cal_runs, golds, t1, vcfg, model_id)
+        val_runs = calibrate_runs(mr.calib[n_cal:], mr.calibrator)
+        val_rows = add_audited(sweep(val_runs, val_golds, t1, vcfg, model_id),
+                               sweep(val_runs, a_val_golds, t1, vcfg, model_id))
+        by_model[model_id] = val_rows, add_audited(sweep(cal_runs, golds, t1, vcfg, model_id),
+                                                   sweep(cal_runs, a_golds, t1, vcfg, model_id))
         mr.test = cal_runs
 
     picks, winner = pick_models(by_model, cfg.accuracy_floor_f1)
@@ -330,6 +348,17 @@ def main() -> None:
     if not finished:
         print("\nNo model finished, so there is nothing to compare yet. Rerun after the limit resets.")
         return
+
+    print(f"\nPer threshold, official FUNSD gold (audited gold in brackets; {len(errata)} errata, "
+          "checked only where the model disagreed, so audited is biased upward):")
+    for model_id in finished:
+        print(f"  {model_id}\n  {'thr':>5}  {'val acc':>15} {'val ₹/correct':>15}  {'test acc':>15} {'test ₹/correct':>15}")
+        for v, t in zip(*by_model[model_id], strict=True):
+            def two(r, k, p):
+                a, b = r[k], r[f"audited_{k}"]
+                return f"{'-' if a is None else f'{a:.{p}f}'} ({'-' if b is None else f'{b:.{p}f}'})"
+            print(f"  {v['stage2_threshold']:5.2f}  {two(v, 'accepted_accuracy', 3):>15} {two(v, 'inr_per_correct_doc', 2):>15}"
+                  f"  {two(t, 'accepted_accuracy', 3):>15} {two(t, 'inr_per_correct_doc', 2):>15}")
 
     print(f"\nThreshold picked on validation, numbers below are test.\n"
           f"{'model':26} {'thr':>5} {'val acc':>7} {'acc':>6} {'%human':>7} {'₹/doc':>7} {'₹/correct':>9} "
