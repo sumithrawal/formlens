@@ -126,6 +126,7 @@ class CallStats:
     retries: int = 0
     last_error: str | None = None
     errors: dict[str, int] = field(default_factory=dict)
+    call_seconds: list[float] = field(default_factory=list)   # wall time of each live call (incl. retries)
 
 
 class VisionStage:
@@ -155,8 +156,10 @@ class VisionStage:
         if (hit := self.cache.get(key)) is not None:
             self.stats.cache_hits += 1
             return hit, True
+        t0 = time.perf_counter()
         try:
             data = self.provider.chat(body)          # raises on failure, so failures aren't cached
+            self.stats.call_seconds.append(time.perf_counter() - t0)
         finally:
             self.stats.calls, self.stats.retries = self.provider.calls, self.provider.retries
         self.cache.put(key, data)

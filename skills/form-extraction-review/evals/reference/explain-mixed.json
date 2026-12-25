@@ -1,0 +1,10 @@
+{
+  "reply": "2 of 4 fields are final; 2 need a person to check them.\n\nNeeds review\n- account: no value. The model could not answer (rate limited), so please read the account number from the scan.\n- total: suggested \"1,200\" (not checked). The confidence was 0.61, below the threshold 0.85. Please check it on the scan.\n\nFinal\n- date: 11/03/1999 (OCR, confidence 0.93)\n- name: J. Smith (vision model, confidence 0.94)\n\nTo finish: confirm the total if 1,200 is right, or type the correct amount, and type the account number.",
+  "calls": [
+    {
+      "method": "POST",
+      "path": "/documents",
+      "json": null
+    }
+  ]
+}

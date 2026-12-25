@@ -21,6 +21,7 @@ import argparse
 import json
 import os
 import sys
+import time
 import zipfile
 from collections import Counter
 from dataclasses import dataclass
@@ -154,7 +155,9 @@ def markdown(current: dict, baseline: dict | None, floor: float, fails: list[str
 
 # ---------- run ----------
 
-def run_smoke(conn: psycopg.Connection, fixtures: Path = FIXTURES, zpath: Path = ZIP) -> dict:
+def run_smoke(conn: psycopg.Connection, fixtures: Path = FIXTURES, zpath: Path = ZIP, extras: dict | None = None) -> dict:
+    """The gate's numbers (what baseline.json holds). Pass `extras={}` to also get the runs, golds and
+    per-form seconds back, for the eval-matrix rows (log_matrix)."""
     cfg, vcfg, tcfg = load_config(), load_vision_config(), load_template_config()
     manifest = json.loads((fixtures / "smoke_set.json").read_text())
     store = ReplayStore(fixtures)
@@ -170,9 +173,12 @@ def run_smoke(conn: psycopg.Connection, fixtures: Path = FIXTURES, zpath: Path =
     forms = load_smoke_forms(zpath, [x["stem"] for x in manifest["forms"]])
     t1 = t2 = cfg.threshold
     runs = []
+    seconds = []
     for f in forms:
         store.bind(preprocess(f.image, cfg.blur_threshold).png, f.stem)   # same bytes prepare() makes
+        t0 = time.perf_counter()
         runs.append(run_document(f.image, f.fields, ocr, t1, vision, cfg.blur_threshold, memory=memory))
+        seconds.append(time.perf_counter() - t0)
     if vision.stats.calls:
         raise ReplayMiss(f"{vision.stats.calls} live calls were made")
     result = score(runs, [f.gold for f in forms], t1, t2, vcfg.human_review_inr_per_field)
@@ -184,7 +190,54 @@ def run_smoke(conn: psycopg.Connection, fixtures: Path = FIXTURES, zpath: Path =
                   replayed_responses=vision.stats.cache_hits,
                   stage_a_zones=dict(Counter(r.template.zone for r in runs if r.template)),
                   forms=[f.stem for f in forms])
+    if extras is not None:
+        extras.update(runs=runs, golds=[f.gold for f in forms],
+                      audited_golds=[audited(f.gold, f.stem, errata) for f in forms], seconds=seconds)
     return result
+
+
+def log_matrix(extras: dict, current: dict) -> None:
+    """Eval-matrix rows for the smoke set (split "smoke") into MLflow; scripts.build_eval_matrix reads them.
+    Stage 2 is replayed, so latency here is Stage 0+1+A only, and nothing measures consistency."""
+    import statistics
+
+    from app.cascade.calibration import expected_calibration_error
+    from app.cascade.normalize import values_match
+    from app.cascade.tracking import Tracker, common_params
+    from scripts.run_cascade_eval import THRESHOLDS
+    cfg, vcfg = load_config(), load_vision_config()
+    runs, golds, agolds = extras["runs"], extras["golds"], extras["audited_golds"]
+    human_inr, t1, model = vcfg.human_review_inr_per_field, cfg.threshold, current["model"]
+    pairs = [(v.confidence, values_match(v.value, g[k])) for r, g in zip(runs, golds) for k, v in r.vision.items() if not v.error]
+    ocr_pairs = [(v.confidence, values_match(v.value, g[k])) for r, g in zip(runs, golds) for k, v in r.ocr.items()]
+    ece2 = expected_calibration_error([c for c, _ in pairs], [o for _, o in pairs]) if pairs else None
+    ece1 = expected_calibration_error([c for c, _ in ocr_pairs], [o for _, o in ocr_pairs]) if ocr_pairs else None
+    latency = statistics.median(extras["seconds"])
+
+    def row(t2: float, ece: float | None) -> dict:
+        o, a = score(runs, golds, t1, t2, human_inr), score(runs, agolds, t1, t2, human_inr)
+        total = o["model_inr"] + o["human_inr"]
+        return {"official_accuracy": o["accepted_accuracy"], "audited_accuracy": a["accepted_accuracy"],
+                "pct_auto_accepted": o["accepted"] / o["fields"], "inr_per_doc": total / o["docs"],
+                "inr_per_correct_doc": o["inr_per_correct_doc"], "ece": ece, "median_latency_s": latency,
+                "ocr_median_latency_s": latency}
+
+    tracker = Tracker("smoke_eval")
+    with tracker.parent("smoke-eval", common_params("smoke", model, t1)):
+        for t2 in THRESHOLDS:
+            with tracker.child("stage2-vision", common_params("smoke", model, t2), matrix_row=f"{model} @ {t2:.2f}"):
+                tracker.metrics(row(t2, ece2))
+        with tracker.child("cascade", {**common_params("smoke", model, t1), "threshold_choice": "configured threshold"},
+                           matrix_row="Full cascade"):
+            tracker.metrics(row(t1, ece2))
+        with tracker.child("stage1-ocr", common_params("smoke", "tesseract"), matrix_row="OCR-only"):
+            o = score(runs, golds, t1, 1.01, human_inr)   # no Stage 2 answer clears 1.01: OCR or a person
+            m = {**row(1.01, ece1), "inr_per_doc": o["human_inr"] / o["docs"],      # no model is paid
+                 "inr_per_correct_doc": o["human_inr"] / o["correct_docs"] if o["correct_docs"] else None}
+            tracker.metrics(m)
+        with tracker.child("human", common_params("smoke", "human"), matrix_row="All-human baseline"):
+            per = sum(len(g) for g in golds) * human_inr / len(golds)
+            tracker.metrics({"pct_auto_accepted": 0.0, "inr_per_doc": per, "inr_per_correct_doc": per})
 
 
 def main() -> int:
@@ -193,19 +246,23 @@ def main() -> int:
     ap.add_argument("--out", type=Path, default=REPORTS / "smoke.json")
     ap.add_argument("--markdown", type=Path, default=REPORTS / "smoke.md")
     ap.add_argument("--write-baseline", action="store_true", help="make this run the baseline (on purpose only)")
+    ap.add_argument("--mlflow", action="store_true", help="also log eval-matrix rows (split 'smoke') to MLflow")
     args = ap.parse_args()
 
     floor = load_config().accuracy_floor_f1
     try:
         with psycopg.connect(os.getenv("DATABASE_URL", DEFAULT_URL)) as conn:
             try:
-                result = run_smoke(conn)
+                extras: dict = {}
+                result = run_smoke(conn, extras=extras)
             finally:
                 conn.rollback()                       # leave the database as it was
     except ReplayMiss as e:
         print(f"REPLAY MISS (hard error, no live call was made): {e}", file=sys.stderr)
         return 2
 
+    if args.mlflow:
+        log_matrix(extras, result)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(result, indent=1) + "\n")
     if args.write_baseline:

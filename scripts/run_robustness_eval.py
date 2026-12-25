@@ -290,23 +290,21 @@ def main() -> None:
               f"{f(r.get('reuse_decisions')):>6} {f(r.get('correct_reuses')):>7} {f(r.get('reuse_precision')):>4}")
     print(f"Saved {csv_path}, {copies_path}, {png_path}")
 
-    if not args.no_mlflow:
-        import mlflow
-        mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "sqlite:///mlflow.db"))
-        mlflow.set_experiment("formlens-template-memory")
-        run_id = uuid.uuid4().hex[:12]
+    from app.cascade.tracking import Tracker, common_params
+    tracker = Tracker("run_robustness_eval", enabled=not args.no_mlflow)
+    run_id = uuid.uuid4().hex[:12]
+    base = {"forms": N_FORMS, "copies_per_form": COPIES, "degradations": ",".join(TYPES), "seed": SEED,
+            "unreadable_copies": len(unreadable)}
+    with tracker.parent(f"robustness-{run_id}", {**common_params("train (degraded copies)"), **base}):
         for kind in KINDS:
-            with mlflow.start_run(run_name=f"robustness-{kind}-{run_id}"):
-                mlflow.log_params({"embedding": kind, "forms": N_FORMS, "copies_per_form": COPIES,
-                                   "degradations": ",".join(TYPES), "seed": SEED,
-                                   "reuse_threshold": reuse[kind], "unreadable_copies": len(unreadable)})
-                for r in rows:
-                    if r["embedding"] == kind:
-                        mlflow.log_metrics({f"{r['half']}_{r['degradation']}_{k}": float(v) for k, v in r.items()
-                                            if isinstance(v, (int, float)) and not isinstance(v, bool)})
-                for p in (csv_path, copies_path, png_path):
-                    mlflow.log_artifact(str(p))
-        print("Logged to MLflow (experiment formlens-template-memory, runs robustness-*).")
+            with tracker.child("stageA-robustness", {**common_params("train (degraded copies)"), **base,
+                                                     "embedding": kind, "reuse_threshold": reuse[kind]},
+                               run_name=f"robustness-{kind}"):
+                for r in (r for r in rows if r["embedding"] == kind):
+                    tracker.metrics({f"{r['half']}_{r['degradation']}_{k}": v for k, v in r.items()})
+        tracker.artifacts(csv_path, copies_path, png_path)
+    if tracker.enabled:
+        print("Logged to MLflow (experiment formlens-cascade, parent + child runs).")
 
 
 if __name__ == "__main__":

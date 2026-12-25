@@ -48,12 +48,27 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       DATABASE_URL: postgresql://formlens:formlens@localhost:5432/formlens
+      MLFLOW_DISABLE_AGENT_HINT: "1"
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0                # full history and tags: the change log is built from them
       - uses: ./.github/actions/setup
       # Migrations first, exactly as on the box (tests also build their own throwaway databases).
       - run: python -m scripts.migrate
-      - run: pytest -q -ra
+      # --junitxml keeps each test's result for the traceability matrix below.
+      - run: pytest -q -ra --junitxml=reports/ci/junit.xml
+      # Validation docs for THIS run: requirement -> tests -> result here, with this run's link.
+      # Fails the job if a requirement names a test that no longer exists or does not pass.
+      - name: Traceability matrix (docs/validation)
+        if: always()
+        run: python -m scripts.build_validation_docs --junit reports/ci/junit.xml --out reports/ci/validation
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: validation-docs
+          path: reports/ci/
+          if-no-files-found: ignore
 
   # Job 3: does the cascade still meet its accuracy floor, and has cost per correct document jumped?
   eval-gate:
@@ -75,6 +90,10 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       DATABASE_URL: postgresql://formlens:formlens@localhost:5432/formlens
+      # A throwaway MLflow store inside the job: the smoke eval logs its eval-matrix rows here and
+      # build_eval_matrix reads them back. Nothing leaves the runner except the artifact below.
+      MLFLOW_TRACKING_URI: sqlite:///mlflow-ci.db
+      MLFLOW_DISABLE_AGENT_HINT: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
@@ -86,7 +105,7 @@ jobs:
         id: smoke
         run: |
           set +e
-          python -m scripts.smoke_eval
+          python -m scripts.smoke_eval --mlflow
           echo "code=$?" >> "$GITHUB_OUTPUT"
           [ -f reports/smoke.md ] && cat reports/smoke.md >> "$GITHUB_STEP_SUMMARY"
           exit 0
@@ -97,6 +116,20 @@ jobs:
         with:
           name: smoke-eval
           path: reports/smoke.*
+          if-no-files-found: ignore
+
+      # The eval matrix for the smoke set, built from the MLflow runs above (not from files), kept as
+      # an artifact. Report only: the gate above is what passes or fails the check.
+      - name: Eval matrix (smoke set, from MLflow)
+        if: always() && steps.smoke.outputs.code != '2'
+        run: |
+          python -m scripts.build_eval_matrix --splits smoke --out reports/ci/eval_matrix
+          cat reports/ci/eval_matrix.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: eval-matrix
+          path: reports/ci/
           if-no-files-found: ignore
 
       # One comment per PR, updated in place on every push (found by a hidden marker).

@@ -11,6 +11,10 @@ import unicodedata
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
+# Bump when a rule changes: logged with every eval run, so scores from different rules are never mixed up.
+# 1 = original rules; 2 = class-(b) rules from the 2026-12-25 error analysis.
+NORMALIZER_VERSION = "2"
+
 _MONTHS = {m: i for i, m in enumerate(
     ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], start=1)}
 _NUMERIC_DATE = re.compile(r"^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$")      # 3/4/99, 03-04-1999

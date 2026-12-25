@@ -1,0 +1,35 @@
+{
+  "document_id": 44,
+  "status": "needs_review",
+  "summary": {
+    "fields": 2,
+    "final": 0,
+    "needs_review": 2
+  },
+  "fields": [
+    {
+      "name": "date",
+      "status": "needs_review",
+      "colour": "red",
+      "value": null,
+      "suggested_value": null,
+      "confidence": 0.0,
+      "stage": "ocr",
+      "model": "tesseract",
+      "reason": "the page was too blurred to read",
+      "attempt_id": 300
+    },
+    {
+      "name": "total",
+      "status": "needs_review",
+      "colour": "red",
+      "value": null,
+      "suggested_value": null,
+      "confidence": 0.0,
+      "stage": "ocr",
+      "model": "tesseract",
+      "reason": "the page was too blurred to read",
+      "attempt_id": 301
+    }
+  ]
+}

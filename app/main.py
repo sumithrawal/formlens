@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from .db import get_conn
 from .extractor import get_extractor
 from .preprocess import BadImage, clean_image
+from .review import router as review_router
 from .validation import check_field_definitions, validate_answers
 
 UPLOAD_DIR = Path("uploads")
@@ -20,6 +21,7 @@ UPLOAD_DIR.mkdir(exist_ok=True)
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 app = FastAPI(title="FormLens", version="0.1.0")
+app.include_router(review_router)   # cascade: /documents (app/review.py)
 
 
 # ---------- request models ----------

@@ -17,6 +17,8 @@ import argparse
 import csv
 import os
 import re
+import statistics
+import time
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
@@ -33,7 +35,6 @@ from app.cascade.ocr_stage import OcrStage
 from app.cascade.store import save_attempts
 from app.cascade.vision_stage import ModelSpec, VisionConfig, VisionStage, load_vision_config
 from scripts.load_funsd import fields_from_annotation, read_annotations
-from scripts.run_ocr_eval import CALIBRATION as OCR_CALIBRATION
 from scripts.run_ocr_eval import DEFAULT_URL, REPORTS, ZIP
 
 THRESHOLDS = [0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 0.97, 0.99]
@@ -58,6 +59,7 @@ class Doc:
     fields: list[dict]
     gold: dict[str, str]
     run: DocumentRun | None = None
+    seconds: float = 0.0          # Stage 0 + 1 wall time for this page
 
 
 def load_docs(conn: psycopg.Connection, split: str, limit: int | None = None) -> list[Doc]:
@@ -81,7 +83,9 @@ def load_docs(conn: psycopg.Connection, split: str, limit: int | None = None) ->
 def ocr_all(docs: list[Doc], ocr: OcrStage, blur: float) -> None:
     for i, d in enumerate(docs, 1):
         if d.run is None:
+            t0 = time.perf_counter()
             d.run = prepare(Path(d.path).read_bytes(), d.fields, ocr, blur)
+            d.seconds = time.perf_counter() - t0
         if i % 25 == 0:
             print(f"    stage 0+1: {i}/{len(docs)} pages")
 
@@ -96,8 +100,10 @@ class ModelRun:
     calls: int = 0
     cache_hits: int = 0
     calibrator: Calibrator | None = None
+    cal_version: int | None = None      # registry version of the champion used
     ece_raw: float | None = None
     ece_cal: float | None = None
+    ece_val: float | None = None
 
 
 def vision_pass(stage: VisionStage, docs: list[Doc], t1: float, out: list[DocumentRun]) -> str | None:
@@ -233,6 +239,94 @@ def plot(rows: list[dict], chosen: dict[str, dict | None], floor: float, path: P
     plt.close(fig)
 
 
+def champion_vision_calibrator(model_id: str, fitted: Calibrator, n_fields: int, offline: bool) -> tuple[Calibrator, int | None]:
+    """Register `fitted` as a new version only if it differs from the champion, then use the champion.
+    Offline (--no-mlflow): use the fitted calibrator, no version."""
+    import numpy as np
+
+    from app.cascade import registry
+    if offline:
+        return fitted, None
+    name = registry.vision_name(model_id)
+    grid = np.linspace(0, 1, 201)
+    try:
+        champ, version = registry.load_champion(name)
+        same = bool(np.allclose(champ.many(list(grid)), fitted.many(list(grid)), atol=1e-9))
+    except LookupError:
+        same = False
+    if not same:
+        from app.cascade.tracking import Tracker, common_params
+        tracker = Tracker("run_cascade_eval")
+        with tracker.parent(f"vision-calibration-fit-{model_id}", common_params("train (calibration forms)", model_id)):
+            with tracker.child("stage2-vision-calibration", common_params("train (calibration forms)", model_id)):
+                tracker.metrics({"fields": n_fields})
+                version = registry.register(fitted, name, f"Isotonic, fitted on {n_fields} Stage 2 answers")
+        print(f"  registered {name} v{version} (champion)")
+    champ, version = registry.load_champion(name)       # the cascade always runs on the champion
+    return champ, version
+
+
+def best_on_validation(val_rows: list[dict], test_rows: list[dict]) -> tuple[dict, dict]:
+    """When no threshold meets the floor: the most accurate validation threshold (cheapest on ties)."""
+    ok = [(v, t) for v, t in zip(val_rows, test_rows) if v["accepted_accuracy"] is not None]
+    return max(ok, key=lambda vt: (vt[0]["accepted_accuracy"], -(vt[0]["inr_per_correct_doc"] or 1e9)))
+
+
+def matrix_metrics(row: dict, ece: float | None, latency: float | None) -> dict:
+    """A sweep row in the eval-matrix metric names (app/cascade/tracking.MATRIX_METRICS)."""
+    return {"official_accuracy": row["accepted_accuracy"], "audited_accuracy": row.get("audited_accepted_accuracy"),
+            "pct_auto_accepted": None if row["pct_human"] is None else 1 - row["pct_human"],
+            "inr_per_doc": row["total_inr_per_doc"], "inr_per_correct_doc": row["inr_per_correct_doc"],
+            "ece": ece, "ocr_median_latency_s": latency, "pct_human": row["pct_human"],
+            "correct_docs": row["correct_docs"], "docs": row["docs"], "stage2_threshold": row["stage2_threshold"],
+            "audited_inr_per_correct_doc": row.get("audited_inr_per_correct_doc")}
+
+
+def log_cascade_runs(offline, run_id, finished, by_model, picks, winner, cfg, vcfg, n_cal, n_val, ocr_version,
+                     docs_by_split, artifacts) -> None:
+    """Parent run + one child per (model, threshold, split), the full cascade row and the all-human row."""
+    from app.cascade.tracking import Tracker, common_params
+    tracker = Tracker("run_cascade_eval", enabled=not offline)
+    if not tracker.enabled:
+        return
+    calib = {"ocr": ocr_version}
+    with tracker.parent(f"cascade-eval-{run_id}", {**common_params("validation+test", ",".join(finished), calibration=calib),
+                                                   "calibration_forms": n_cal, "validation_forms": n_val,
+                                                   "run_id": run_id, "winner": winner or "none"}):
+        for split, docs in docs_by_split.items():
+            latency = statistics.median(d.seconds for d in docs)
+            fields = sum(len(d.gold) for d in docs)
+            human_total = fields * vcfg.human_review_inr_per_field
+            with tracker.child("human", {**common_params(split, "human"), "human_review_inr_per_field":
+                                         vcfg.human_review_inr_per_field}, matrix_row="All-human baseline",
+                               run_name=f"human:{split}"):
+                # A person types every field: accuracy is assumed, not measured, so it is not logged.
+                tracker.metrics({"pct_auto_accepted": 0.0, "inr_per_doc": human_total / len(docs),
+                                 "inr_per_correct_doc": human_total / len(docs), "fields": fields, "docs": len(docs)})
+        for model_id, mr in finished.items():
+            cal = {**calib, "vision": mr.cal_version}
+            val_rows, test_rows = by_model[model_id]
+            for split, rows, ece in (("validation", val_rows, mr.ece_val), ("test", test_rows, mr.ece_cal)):
+                latency = statistics.median(d.seconds for d in docs_by_split[split])
+                for r in rows:
+                    t2 = r["stage2_threshold"]
+                    with tracker.child("stage2-vision", {**common_params(split, model_id, t2, cal),
+                                                         "chosen": bool(r.get("chosen"))},
+                                       matrix_row=f"{model_id} @ {t2:.2f}", run_name=f"stage2:{model_id}@{t2:.2f}:{split}"):
+                        tracker.metrics(matrix_metrics(r, ece, latency))
+            vrow, trow = picks[model_id] if picks[model_id][0] else best_on_validation(val_rows, test_rows)
+            how = "chosen (meets the floor)" if picks[model_id][0] else "best on validation (floor not met)"
+            for split, r, ece in (("validation", vrow, mr.ece_val), ("test", trow, mr.ece_cal)):
+                latency = statistics.median(d.seconds for d in docs_by_split[split])
+                with tracker.child("cascade", {**common_params(split, model_id, r["stage2_threshold"], cal),
+                                               "threshold_choice": how},
+                                   matrix_row="Full cascade", run_name=f"cascade:{model_id}:{split}"):
+                    tracker.metrics(matrix_metrics(r, ece, latency))
+                    tracker.metrics({"calls_made": mr.calls, "cache_hits": mr.cache_hits, "ece_raw": mr.ece_raw})
+        tracker.artifacts(*artifacts)
+    print("Logged to MLflow (experiment formlens-cascade, parent + child runs).")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--models", nargs="*", help="model ids from cascade.yaml (default: enabled with a key)")
@@ -258,7 +352,10 @@ def main() -> None:
         print(f"  {m.id:28} {state}")
     runnable = [m for m in specs if m.enabled and m.has_key()]
 
-    ocr = OcrStage(calibrator=Calibrator.load(OCR_CALIBRATION))
+    from app.cascade import registry
+    ocr_cal, ocr_version = registry.load_champion(registry.OCR)       # models:/formlens-ocr-calibration@champion
+    print(f"\nOCR calibration: {registry.OCR} v{ocr_version} (alias {registry.ALIAS})")
+    ocr = OcrStage(calibrator=ocr_cal)
     with psycopg.connect(os.getenv("DATABASE_URL", DEFAULT_URL)) as conn:
         calib_docs, test_docs = load_docs(conn, "train", n_cal + n_val), load_docs(conn, "test")
     if len(calib_docs) <= n_cal:
@@ -295,9 +392,11 @@ def main() -> None:
             if len(raw) < 2:            # nothing to fit on, e.g. every request was rejected
                 mr.stopped = "no_usable_answers"
         if not mr.stopped:
-            mr.calibrator = Calibrator.fit(raw, gold)
-            mr.calibrator.save(Path("models") / f"vision_calibration_{spec.id.replace('/', '__')}.pkl")
-            print(f"  calibrated on {len(raw)} train fields (raw accuracy {sum(gold) / max(1, len(gold)):.3f})")
+            fitted = Calibrator.fit(raw, gold)
+            fitted.save(Path("models") / f"vision_calibration_{spec.id.replace('/', '__')}.pkl")
+            mr.calibrator, mr.cal_version = champion_vision_calibrator(spec.id, fitted, len(raw), args.no_mlflow)
+            print(f"  calibrated on {len(raw)} train fields (raw accuracy {sum(gold) / max(1, len(gold)):.3f}); "
+                  f"using {registry.vision_name(spec.id)} v{mr.cal_version}")
             mr.stopped = vision_pass(stage, test_docs, t1, mr.test)
         mr.calls, mr.cache_hits = stage.stats.calls, stage.stats.cache_hits
         if mr.stopped:
@@ -326,6 +425,10 @@ def main() -> None:
               for k, v in r.vision.items() if not v.error]
         mr.ece_raw, mr.ece_cal = expected_calibration_error(raw, ok), expected_calibration_error(calc, ok)
         val_runs = calibrate_runs(mr.calib[n_cal:], mr.calibrator)
+        val_ok = [values_match(v.value, d.gold[k]) for r, d in zip(val_runs, calib_docs[n_cal:])
+                  for k, v in r.vision.items() if not v.error]
+        mr.ece_val = expected_calibration_error([v.confidence for r in val_runs for v in r.vision.values()
+                                                 if not v.error], val_ok)
         val_rows = add_audited(sweep(val_runs, val_golds, t1, vcfg, model_id),
                                sweep(val_runs, a_val_golds, t1, vcfg, model_id))
         by_model[model_id] = val_rows, add_audited(sweep(cal_runs, golds, t1, vcfg, model_id),
@@ -401,26 +504,8 @@ def main() -> None:
             conn.commit()
         print(f"Wrote {n} rows to extraction_attempts (run_id {run_id}).")
 
-    if not args.no_mlflow:
-        import mlflow
-
-        mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "sqlite:///mlflow.db"))
-        mlflow.set_experiment("formlens-cascade")
-        for model_id, mr in finished.items():
-            with mlflow.start_run(run_name=f"cascade-{model_id}-{run_id}"):
-                mlflow.log_params({"model": model_id, "ocr_threshold": t1, "calibration_forms": n_cal,
-                                   "validation_forms": n_val,
-                                   "run_id": run_id, "chosen_overall": model_id == winner})
-                mlflow.log_metrics({"calls_made": mr.calls, "cache_hits": mr.cache_hits,
-                                    "ece_raw": mr.ece_raw, "ece_calibrated": mr.ece_cal})
-                if (c := chosen[model_id]):
-                    metrics = {k: c[k] for k in ("stage2_threshold", "accepted_accuracy", "pct_human",
-                                                 "total_inr_per_doc", "inr_per_correct_doc")}
-                    metrics["validation_accepted_accuracy"] = validated[model_id]["accepted_accuracy"]
-                    mlflow.log_metrics({k: v for k, v in metrics.items() if v is not None})
-                mlflow.log_artifact(str(csv_path))
-                mlflow.log_artifact(str(png_path))
-        print("Logged to MLflow (experiment formlens-cascade).")
+    log_cascade_runs(args.no_mlflow, run_id, finished, by_model, picks, winner, cfg, vcfg, n_cal, n_val,
+                     ocr_version, {"validation": calib_docs[n_cal:], "test": test_docs}, (csv_path, png_path))
 
     stopped = {m: r for m, r in results.items() if r.stopped}
     if stopped:

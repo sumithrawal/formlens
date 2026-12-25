@@ -4,7 +4,7 @@
 
 Needs, from earlier local runs: data/funsd/dataset.zip, data/cache/ (Stage 2 responses from
 scripts.run_cascade_eval), data/cache/template_embeddings.json (scripts.run_template_eval) and
-models/*.pkl (calibrators). Writes tests/fixtures/recorded/:
+the champion calibrators in the MLflow registry. Writes tests/fixtures/recorded/:
   smoke_set.json            which forms, why each is in the set, model, FUNSD checksum
   stage2/<stem>.json        the real recorded Stage 2 response(s) per form, under replay keys
   embeddings.npz            CLIP image embeddings: the 149 train forms (the memory) + the 10 smoke forms
@@ -18,14 +18,13 @@ from pathlib import Path
 
 import numpy as np
 
-from app.cascade.calibration import Calibrator, PointsCalibrator
+from app.cascade.calibration import PointsCalibrator
 from app.cascade.cascade import prepare
 from app.cascade.config import load_config
 from app.cascade.ocr_stage import OcrStage
 from app.cascade.replay import replay_key
 from app.cascade.vision_stage import RETRY_NOTE, SYSTEM, VisionStage, build_prompt, load_vision_config
 from scripts.load_funsd import SHA256
-from scripts.run_ocr_eval import CALIBRATION as OCR_CALIBRATION
 from scripts.run_ocr_eval import ZIP
 from scripts.smoke_eval import FIXTURES, load_smoke_forms
 
@@ -51,7 +50,10 @@ def main() -> None:
     cfg, vcfg = load_config(), load_vision_config()
     spec = vcfg.model(MODEL)
     live = VisionStage(spec, vcfg)                       # only used to compute live cache keys
-    ocr = OcrStage(calibrator=Calibrator.load(OCR_CALIBRATION))
+    from app.cascade import registry
+    ocr_cal, _ = registry.load_champion(registry.OCR)
+    vision_cal, _ = registry.load_champion(registry.vision_name(MODEL))
+    ocr = OcrStage(calibrator=ocr_cal)
     out = FIXTURES
     (out / "stage2").mkdir(parents=True, exist_ok=True)
     for old in (out / "stage2").glob("*.json"):
@@ -83,9 +85,8 @@ def main() -> None:
     names = sorted(k for k in emb if k.startswith("train/")) + [f"test/{s}" for s, _ in SMOKE]
     np.savez_compressed(out / "embeddings.npz", names=np.array(names),
                         vectors=np.array([emb[n]["image"] for n in names], dtype=np.float32))
-    PointsCalibrator.from_calibrator(Calibrator.load(OCR_CALIBRATION)).save(out / "ocr_calibration.json")
-    PointsCalibrator.from_calibrator(Calibrator.load(
-        Path("models") / f"vision_calibration_{MODEL.replace('/', '__')}.pkl")).save(out / "vision_calibration.json")
+    PointsCalibrator.from_calibrator(ocr_cal).save(out / "ocr_calibration.json")         # CI has no registry:
+    PointsCalibrator.from_calibrator(vision_cal).save(out / "vision_calibration.json")   # it replays these numbers
     (out / "smoke_set.json").write_text(json.dumps(
         {"model": MODEL, "funsd_sha256": SHA256, "forms": [{"stem": s, "why": w} for s, w in SMOKE]}, indent=1) + "\n")
     print(f"Wrote {out}/ ({len(names)} embeddings)")

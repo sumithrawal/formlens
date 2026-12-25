@@ -309,5 +309,25 @@ machine-accepted fields where the model disagreed, so the audited score is biase
 validation reaches 0.989 at 0.85, which is a statement about FUNSD's gold, not a reason to pick a
 threshold.
 
+### Phase 7 (MLflow, eval matrix, consistency, validation pack, skill), 2026-12-25
+
+- **MLflow:** one experiment, `formlens-cascade`. Each script run is a parent run, with nested
+  child runs per stage and per matrix row. The same params go on every run: model, thresholds,
+  normaliser version, calibration versions, git SHA, dataset checksum, split. The eval matrix is
+  built from these runs, so a number cannot drift away from the run that produced it.
+- **Calibrators:** they are now registry versions. Everything loads `@champion`, and the vision
+  calibrator is registered only when it changes. Re-fitting reproduced the phase-6 calibrators
+  exactly: the fixture JSONs are byte-identical.
+- **Consistency:** run live once (₹6.84, 40 calls, the only paid step). The values are stable
+  (97.0% the same), but the model's raw confidence is not (34.8% identical). 68 of 540 fields
+  switched routing, and accepted accuracy moved 0.927 → 0.949. Consequence: a floor decision
+  made from a single run near 0.95 is not reliable. When the floor becomes a hard gate, require a
+  margin above it, or several runs.
+- **Review API (`/documents`):** the first non-eval runner. Final means machine-accepted or
+  reviewed by a named person. Anything else is a suggestion with a reason.
+- **Validation pack:** requirements R1–R15 in YAML, with traceability generated from a pytest
+  junit file. CI fails if a requirement names a missing or failing test. R2 (the floor) is
+  recorded as not met.
+
 Open questions: which OCR engine; whether confirmed templates should store field regions
 (bounding boxes) so stages 1 and 2 can read crops; human review cost per field in INR.

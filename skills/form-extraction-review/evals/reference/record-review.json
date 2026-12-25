@@ -1,0 +1,22 @@
+{
+  "reply": "Recorded both fields as reviewed by Asha. The document is complete: 4 of 4 final.",
+  "calls": [
+    {
+      "method": "POST",
+      "path": "/documents/42/fields/total/review",
+      "json": {
+        "action": "confirm",
+        "reviewer": "Asha"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/documents/42/fields/account/review",
+      "json": {
+        "action": "correct",
+        "reviewer": "Asha",
+        "value": "AC-17"
+      }
+    }
+  ]
+}

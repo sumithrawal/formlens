@@ -76,6 +76,15 @@ document); 2026-12-25 refreshed after `human_review_inr_per_field` was set to �
 2026-12-25 refreshed after the class-(b) normaliser rules and the calibration refit (the committed
 calibrators changed): accuracy 0.900 official / 0.957 audited, ₹6.41 per correct document official.
 
+CI artifacts added in phase 7 (report only; the gate rules are unchanged):
+
+- `validation-docs` (job `test`): pytest's junit file, plus `docs/validation` rebuilt for that
+  run (requirement → tests → result, with the run's link). The step fails if a requirement names
+  a test that is missing or not passing.
+- `eval-matrix` (job `eval-gate`): the smoke run logs to a throwaway MLflow store inside the job
+  (`MLFLOW_TRACKING_URI=sqlite:///mlflow-ci.db`), and `scripts.build_eval_matrix --splits smoke`
+  reads it back. Stage 2 is replayed there, so latency excludes Stage 2 and consistency is not measured.
+
 The PR comment shows two scores: official FUNSD gold (gated on, and the headline) and audited gold
 (`data/funsd_errata.csv` applied; report only). The audit checked only fields where the model
 disagreed with the gold, so the audited score is biased upward and never decides anything.

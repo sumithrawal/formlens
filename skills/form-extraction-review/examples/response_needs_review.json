@@ -1,0 +1,59 @@
+{
+  "document_id": 42,
+  "status": "needs_review",
+  "summary": {
+    "fields": 4,
+    "final": 2,
+    "needs_review": 2
+  },
+  "fields": [
+    {
+      "name": "date",
+      "status": "final",
+      "colour": "green",
+      "value": "11/03/1999",
+      "suggested_value": null,
+      "confidence": 0.93,
+      "stage": "ocr",
+      "model": "tesseract",
+      "reason": "ocr confidence 0.93 is at or above the threshold 0.90",
+      "attempt_id": 101
+    },
+    {
+      "name": "total",
+      "status": "needs_review",
+      "colour": "amber",
+      "value": null,
+      "suggested_value": "1,200",
+      "confidence": 0.61,
+      "stage": "vision",
+      "model": "meta/muse-ember-1.1",
+      "reason": "vision confidence 0.61 is below the threshold 0.85",
+      "attempt_id": 105
+    },
+    {
+      "name": "account",
+      "status": "needs_review",
+      "colour": "red",
+      "value": null,
+      "suggested_value": null,
+      "confidence": 0.0,
+      "stage": "vision",
+      "model": "meta/muse-ember-1.1",
+      "reason": "the reading failed (rate_limited)",
+      "attempt_id": 106
+    },
+    {
+      "name": "name",
+      "status": "final",
+      "colour": "green",
+      "value": "J. Smith",
+      "suggested_value": null,
+      "confidence": 0.94,
+      "stage": "vision",
+      "model": "meta/muse-ember-1.1",
+      "reason": "vision confidence 0.94 is at or above the threshold 0.85",
+      "attempt_id": 107
+    }
+  ]
+}

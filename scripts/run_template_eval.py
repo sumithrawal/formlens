@@ -348,25 +348,22 @@ def main() -> None:
         print(f"EXPLAIN ({kind}): HNSW index {'USED' if used[kind] else 'NOT used'} by the planner's own choice")
     print(f"Saved {csv_path}, {png_path}, {explain_path}")
 
-    if not args.no_mlflow:
-        import mlflow
-        mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "sqlite:///mlflow.db"))
-        mlflow.set_experiment("formlens-template-memory")
+    from app.cascade.tracking import Tracker, common_params
+    tracker = Tracker("run_template_eval", enabled=not args.no_mlflow)
+    with tracker.parent(f"template-eval-{run_id}", {**common_params("validation+test"), "chosen_embedding": winner}):
         for kind in KINDS:
-            with mlflow.start_run(run_name=f"template-{kind}-{run_id}"):
-                mlflow.log_params({"embedding": kind, "jaccard_match": tcfg.jaccard_match,
-                                   "reuse_min_precision": tcfg.reuse_min_precision,
-                                   "partial_min_hit_rate": tcfg.partial_min_hit_rate,
-                                   "reuse_threshold": th[kind].reuse, "partial_threshold": th[kind].partial,
-                                   "chosen": kind == winner, "hnsw_used": used[kind]})
-                for r in rows:
-                    if r["embedding"] == kind:
-                        mlflow.log_metrics({f"{r['split']}_{k}": float(v) for k, v in r.items()
-                                            if isinstance(v, (int, float)) and not isinstance(v, bool)
-                                            and k not in ("reuse_threshold", "partial_threshold")})
-                for p in (csv_path, png_path, explain_path):
-                    mlflow.log_artifact(str(p))
-        print("Logged to MLflow (experiment formlens-template-memory).")
+            for r in (r for r in rows if r["embedding"] == kind):
+                params = {**common_params(r["split"]), "embedding": kind, "chosen": kind == winner,
+                          "reuse_threshold": th[kind].reuse, "partial_threshold": th[kind].partial,
+                          "reuse_min_precision": tcfg.reuse_min_precision,
+                          "partial_min_hit_rate": tcfg.partial_min_hit_rate, "hnsw_used": used[kind]}
+                with tracker.child("stageA-template", params, matrix_row=f"Stage A {kind}",
+                                   run_name=f"stageA-{kind}:{r['split']}"):
+                    tracker.metrics({k: v for k, v in r.items() if k not in ("reuse_threshold", "partial_threshold")})
+                    tracker.metrics({"hit_at_3": r["hit_rate_at_3"]})
+        tracker.artifacts(csv_path, png_path, explain_path)
+    if tracker.enabled:
+        print("Logged to MLflow (experiment formlens-cascade, parent + child runs).")
 
 
 if __name__ == "__main__":
