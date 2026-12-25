@@ -176,9 +176,9 @@ Known limits of this evaluation:
   `cascade.py` or the runner yet; FUNSD fields have no types, so nothing changes there.
 
 How the Stage 2 threshold is chosen (three separate sets, so no number grades itself):
-1. Calibration: the first 30 FUNSD train forms (`vision.calibration_forms`). The model's
+1. Calibration: the first 60 FUNSD train forms (`vision.calibration_forms`). The model's
    self-reported confidence is fitted to real accuracy here (isotonic), and nothing else.
-2. Validation: the next 10 train forms (`vision.validation_forms`). The calibrated
+2. Validation: the next 40 train forms (`vision.validation_forms`). The calibrated
    confidences are swept, and the cheapest threshold whose accepted-field accuracy is at or
    above the 0.95 floor is fixed. Models with no such threshold are dropped here.
 3. Test: the FUNSD test split. Reported once, at the fixed threshold. Test numbers never
@@ -186,11 +186,17 @@ How the Stage 2 threshold is chosen (three separate sets, so no number grades it
    threshold falls under the floor is reported as failing, not quietly re-tuned.
 4. Model choice also happens on validation: among models that passed, the lowest
    validation cost per correct document wins. Its test numbers are then reported as they are.
-Ten validation forms is about 125 fields (FUNSD averages ~12.5 per form), and only the accepted
-ones count: at ~100 accepted fields the 95% interval around a 0.95 accuracy is about ±4 points. If test accuracy keeps landing just under the floor, move more train forms into
-validation (the split is config; Stage 2 calls per model = calibration + validation + test).
-The model ranking rests on the same 10 forms, so close costs between models are within noise;
-treat a near-tie as a tie and prefer the cheaper or more stable model.
+Started at 30/10; widened to 60/40 before the first live run because 10 validation forms gave
+about ±4 points of noise on the 0.95 check. 40 forms is ~540 fields; with a few hundred
+accepted fields the 95% interval is about ±2 points. The model ranking rests on the same
+forms, so treat a near-tie as a tie and prefer the cheaper or more stable model.
+
+First live run (2026-12-25, meta/muse-ember-1.1 only, 147 calls, ~₹26 notional):
+- Best validation accuracy was 0.941 at threshold 0.90 (51 of 540 fields accepted), just under
+  the 0.95 floor; at 0.95 and above no field is accepted. So no threshold was chosen.
+- Ember is a reasoning model: about 5,000 output tokens per call on average (up to 34,000), mostly
+  hidden reasoning, billed as output. That made muse-spark-1.3 project to ~₹325, over the
+  ₹200 budget, so it was not run.
 
 Open questions: which OCR engine; whether confirmed templates should store field regions
 (bounding boxes) so stages 1 and 2 can read crops; human review cost per field in INR.
