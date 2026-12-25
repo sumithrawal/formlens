@@ -10,6 +10,11 @@ field_type_thresholds:    # optional stricter (or looser) bars by field type
   number: 0.95
   integer: 0.95
 
+preprocess:
+  # Stage 0 blur check (variance of the Laplacian). FUNSD scans score 1300+ (median ~5200); a heavily
+  # blurred scan scores ~90. Depends on resolution: pages are capped at 1600 px first.
+  blur_threshold: 100
+
 # Order the stages run in. preprocess must be first and human last.
 stages:
   - preprocess

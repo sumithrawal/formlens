@@ -37,14 +37,15 @@ def _reading_order(entity: dict[str, Any]) -> tuple[int, int]:
     return (y0, x0)  # top to bottom, then left to right
 
 
-def pairs_from_annotation(doc: dict[str, Any]) -> list[tuple[str, str]]:
-    """FUNSD annotation -> [(field_name, expected_value)], one per linked question.
+def fields_from_annotation(doc: dict[str, Any]) -> list[dict[str, Any]]:
+    """FUNSD annotation -> one field per linked question: name, label, label_box, value.
 
     - Links can be listed either way round ([q, a] or [a, q]); both are accepted.
     - A question linked to several answer boxes gets them joined in reading order.
     - A question text seen twice on one form ("Date:") gets field names date, date_2, ...
       in reading order, so (document, field_name) stays unique.
     - Empty questions or answers are skipped.
+    label_box is the question's box in the original image, for the warm (template-known) OCR case.
     """
     by_id = {e["id"]: e for e in doc["form"]}
     answers: dict[int, set[int]] = defaultdict(set)
@@ -54,7 +55,7 @@ def pairs_from_annotation(doc: dict[str, Any]) -> list[tuple[str, str]]:
                 if by_id.get(q, {}).get("label") == "question" and by_id.get(ans, {}).get("label") == "answer":
                     answers[q].add(ans)
 
-    pairs: list[tuple[str, str]] = []
+    fields: list[dict[str, Any]] = []
     seen: set[str] = set()
     for qid in sorted(answers, key=lambda i: _reading_order(by_id[i])):
         question = by_id[qid]["text"].strip()
@@ -67,8 +68,27 @@ def pairs_from_annotation(doc: dict[str, Any]) -> list[tuple[str, str]]:
         while name in seen:
             name, n = f"{base}_{n}", n + 1
         seen.add(name)
-        pairs.append((name, value))
-    return pairs
+        fields.append({"name": name, "label": question, "label_box": tuple(by_id[qid]["box"]),
+                       "value": value})
+    return fields
+
+
+def pairs_from_annotation(doc: dict[str, Any]) -> list[tuple[str, str]]:
+    """[(field_name, expected_value)]: what goes into gold_values."""
+    return [(f["name"], f["value"]) for f in fields_from_annotation(doc)]
+
+
+def read_annotations(zpath: Path) -> dict[tuple[str, str], dict[str, Any]]:
+    """{(split, stem): annotation} for every form in the zip."""
+    out = {}
+    with zipfile.ZipFile(zpath) as z:
+        for name in z.namelist():
+            parts = name.split("/")
+            if (len(parts) == 4 and parts[0] == "dataset" and parts[1] in SPLITS
+                    and parts[2] == "annotations" and parts[3].endswith(".json")):
+                out[(SPLITS[parts[1]], Path(parts[3]).stem)] = json.load(
+                    io.TextIOWrapper(z.open(name), encoding="utf-8"))
+    return out
 
 
 def download(dest: Path) -> Path:

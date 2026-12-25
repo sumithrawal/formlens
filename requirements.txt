@@ -7,3 +7,7 @@ pillow
 pytest
 mlflow
 pyyaml
+opencv-python-headless
+pytesseract
+scikit-learn
+matplotlib

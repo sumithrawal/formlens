@@ -63,6 +63,7 @@ def test_shipped_config_loads():
     assert cfg.stages[0] == "preprocess" and cfg.stages[-1] == "human"
     assert 0 < cfg.threshold <= 1
     assert cfg.accuracy_floor_f1 == 0.95
+    assert cfg.blur_threshold == 100
 
 
 def test_threshold_for_uses_override_then_default(tmp_path):
@@ -85,6 +86,7 @@ def test_threshold_for_uses_override_then_default(tmp_path):
         ("threshold: 0.9\nstages: [preprocess, human, vision]", "end with human"),
         ("threshold: 0.9\nfield_type_thresholds: {photo: 0.9}\nstages: [preprocess, human]",
          "unknown field type"),
+        ("threshold: 0.9\npreprocess: {blur_threshold: -1}\nstages: [preprocess, human]", "blur_threshold"),
     ],
 )
 def test_bad_configs_rejected(tmp_path, body, msg):

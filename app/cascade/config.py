@@ -19,6 +19,7 @@ class CascadeConfig:
     stages: tuple[str, ...]
     field_type_thresholds: dict[str, float] = field(default_factory=dict)
     accuracy_floor_f1: float = 0.95
+    blur_threshold: float = 100.0   # stage 0: variance of Laplacian below this = unreadable
 
     def threshold_for(self, field_type: str) -> float:
         return self.field_type_thresholds.get(field_type, self.threshold)
@@ -47,6 +48,10 @@ def load_config(path: str | Path = DEFAULT_PATH) -> CascadeConfig:
             raise ValueError(f"unknown field type in field_type_thresholds: {ftype!r}")
     overrides = {k: _prob(f"field_type_thresholds.{k}", v) for k, v in overrides.items()}
 
+    blur = raw.get("preprocess", {}).get("blur_threshold", 100.0)
+    if isinstance(blur, bool) or not isinstance(blur, (int, float)) or blur < 0:
+        raise ValueError(f"preprocess.blur_threshold must be a number >= 0, got {blur!r}")
+
     stages = raw.get("stages")
     if not isinstance(stages, list) or not stages:
         raise ValueError("stages must be a non-empty list")
@@ -63,4 +68,5 @@ def load_config(path: str | Path = DEFAULT_PATH) -> CascadeConfig:
         stages=tuple(stages),
         field_type_thresholds=overrides,
         accuracy_floor_f1=floor,
+        blur_threshold=float(blur),
     )

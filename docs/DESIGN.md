@@ -148,5 +148,15 @@ adds no OCR, no model calls and no database changes.
 4. Stage 2 GitHub Models call for unresolved fields, with retry and JSON handling.
 5. Stage A template memory with pgvector (needs embeddings and, ideally, stored field regions).
 
+### Phase 2 result (Stage 0 + Stage 1 on FUNSD test, 586 fields)
+
+Tesseract 5.3.4 (psm 11) + the "right of label, else below" rule reads 31.6% of fields
+correctly. Isotonic calibration fitted on train cuts expected calibration error on test from
+0.284 to 0.084, but the highest calibrated confidence is ~0.74: at 0.70 OCR accepts 3.1% of
+fields at 83% accuracy, and at the configured 0.90 it accepts none. On FUNSD, Stage 1 never
+reaches the 0.95 floor; nearly every field goes to Stage 2. Main causes: multi-line answers
+(the rule reads one line), handwriting, and labels with no linked answer being read as values.
+Details: `scripts/run_ocr_eval.py`, `reports/ocr_threshold_curve.png`.
+
 Open questions: which OCR engine; whether confirmed templates should store field regions
 (bounding boxes) so stages 1 and 2 can read crops; human review cost per field in INR.

@@ -21,6 +21,7 @@ class FieldResult:
     stage: str                     # e.g. "ocr", "vision"
     model: str | None = None       # model and version, e.g. "openai/gpt-4o"; None for rules/human
     error: str | None = None       # e.g. "rate_limited", "bad_json"
+    raw: dict[str, Any] | None = field(default=None, compare=False)  # stage details for the audit trail
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
     def __post_init__(self) -> None:

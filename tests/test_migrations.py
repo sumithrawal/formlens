@@ -1,48 +1,15 @@
 """Integration tests: an empty database, every migration, then the constraints must hold.
 
 Each run creates a throwaway database (formlens_test_<random>) and drops it afterwards,
-so your dev data is never touched. Skipped if Postgres isn't reachable.
+so your dev data is never touched. Skipped if Postgres isn't reachable (fixtures in conftest.py).
 """
 import uuid
 
 import psycopg
 import pytest
-from psycopg import errors, sql
+from psycopg import errors
 
-from app.db import database_url
 from scripts.migrate import MIGRATIONS_DIR, apply_migrations
-
-
-def _db_up() -> bool:
-    try:
-        with psycopg.connect(database_url(), connect_timeout=2):
-            return True
-    except Exception:
-        return False
-
-
-pytestmark = pytest.mark.skipif(not _db_up(), reason="Postgres not reachable")
-
-
-@pytest.fixture(scope="module")
-def test_db_url():
-    name = f"formlens_test_{uuid.uuid4().hex[:8]}"
-    with psycopg.connect(database_url(), autocommit=True) as admin:
-        admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
-    url = psycopg.conninfo.make_conninfo(database_url(), dbname=name)
-    with psycopg.connect(url, autocommit=True) as conn:
-        assert apply_migrations(conn) == ["001_initial.sql", "002_cascade_tables.sql"]
-    yield url
-    with psycopg.connect(database_url(), autocommit=True) as admin:
-        admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
-
-
-@pytest.fixture
-def conn(test_db_url):
-    """One transaction per test, rolled back at the end, so tests can't affect each other."""
-    with psycopg.connect(test_db_url) as c:
-        yield c
-        c.rollback()
 
 
 def _document(conn, template_id=None) -> int:

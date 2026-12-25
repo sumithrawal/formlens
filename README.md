@@ -16,6 +16,9 @@ python -m scripts.migrate            # create or update the tables (db/migration
 uvicorn app.main:app --reload        # http://localhost:8000/docs
 pytest -q                            # DB tests skip if Postgres is not running
 python -m scripts.load_funsd         # optional: FUNSD benchmark forms + answer key (data/funsd/, not in git)
+sudo apt-get install -y tesseract-ocr   # Stage 1 OCR engine, then:
+python -m scripts.fit_ocr_calibration   # learn OCR calibration from FUNSD train
+python -m scripts.run_ocr_eval          # OCR on FUNSD test: threshold table, chart, MLflow
 ```
 
 `EXTRACTOR=stub` returns a fixed sample form, so everything works with no key or GPU.

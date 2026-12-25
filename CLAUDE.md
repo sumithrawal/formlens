@@ -19,4 +19,9 @@ Cost-aware extraction cascade (branch `cascade`): read the design before changin
   `extraction_attempts` (append-only audit trail), `gold_values`, view `final_fields`.
 - Benchmark: `python -m scripts.load_funsd` loads FUNSD (train/test split kept) into
   `documents` + `gold_values`. Queries to learn from: `docs/sql-cheatsheet.md`.
-- Not built yet: OCR, model calls, the cascade runner.
+- Stage 0 `app/cascade/preprocess.py` (blur check, deskew; boxes follow via `map_box`),
+  Stage 1 `app/cascade/ocr_stage.py` (Tesseract + label rule; needs apt `tesseract-ocr`).
+  Value equality lives only in `app/cascade/normalize.py`; use `values_match` everywhere.
+- Calibration: `python -m scripts.fit_ocr_calibration` (train) -> `models/ocr_calibration.pkl`
+  (git-ignored); eval: `python -m scripts.run_ocr_eval` (test; writes attempts, MLflow).
+- Not built yet: Stage 2 (vision model), Stage A (template memory), the cascade runner.
