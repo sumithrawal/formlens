@@ -32,8 +32,9 @@ Each item says what it affects and where the evidence is.
   reach the API can record a review. Run it on localhost or behind an authenticating proxy only.
 - **No electronic signatures, retention policy or backup** for the audit trail. Append-only is
   enforced by how the code writes, not by database permissions on `extraction_attempts`.
-- **The agent skill has not been run against a model.** Its five eval cases and grader are tested
-  with reference answers only.
+- **The agent skill was tested once, by hand.** A fresh agent with only the skill, its examples
+  and the case inputs passed 5 of 5 cases (2026-12-25). Five cases and one run are a small sample,
+  and CI checks only the grader and the examples, not an agent.
 - **Latency.** Stage 2 latency is from one live run (median 9.6 s per form, p90 26.1 s). The
   evals replay Stage 2 from a cache, so they do not measure it.
 - **One benchmark, one model.** All results are FUNSD with `meta/muse-ember-1.1`. Other models in

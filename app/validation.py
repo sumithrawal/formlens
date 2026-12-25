@@ -33,6 +33,13 @@ def check_field_definitions(fields: list[dict[str, Any]]) -> list[str]:
             problems.append(f"{where}: type must be one of {sorted(FIELD_TYPES)}")
         if f.get("type") == "choice" and not f.get("options"):
             problems.append(f"{where}: a choice field needs options")
+        box = f.get("label_box")
+        if box is not None:
+            ok = (isinstance(box, (list, tuple)) and len(box) == 4
+                  and all(isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0 for v in box)
+                  and box[0] < box[2] and box[1] < box[3])
+            if not ok:
+                problems.append(f"{where}: label_box must be [x0, y0, x1, y1] pixels with x0 < x1 and y0 < y1")
     return problems
 
 

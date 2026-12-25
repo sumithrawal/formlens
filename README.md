@@ -2,13 +2,22 @@
 
 [![CI](https://github.com/sumithrawal/formlens/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sumithrawal/formlens/actions/workflows/ci.yml)
 
-FormLens reads scanned paper forms (a clinic intake sheet, an invoice, a memo) and turns each
-field into a typed value in Postgres. A person checks anything the machine is not sure about.
+FormLens reads scanned business forms (fax cover sheets, memos, registration and order forms,
+as in the FUNSD benchmark) and turns each field into a value in Postgres. A person checks
+anything the machine is not sure about.
 
-The hard part is not reading the form; a large vision model can usually do that. The hard part
-is knowing *which* values can be trusted without a person looking, and doing it at a cost that
-beats paying a person to type everything. FormLens tries the cheapest reader first, uses a
-calibrated confidence to decide whether to stop, and only escalates what is left.
+It tries the cheapest reader first (Tesseract OCR), then a vision model, and uses a calibrated
+confidence to decide, field by field, whether a value can be accepted without a person. On
+FUNSD the result is short of the target:
+
+- **Accuracy:** fields accepted without a person are right 0.927 of the time on validation,
+  against a 0.95 target. The target is **not met**.
+- **Cost:** at ₹0.83 per field checked by a person, the cascade costs ₹9.63 per correct
+  document against ₹10.35 for a person checking every field: about 7% less.
+- **Main gain:** fewer fields for a person to check (28% fewer on test), not money.
+
+Reading the form is not the easy part either: the vision model gets 70% of fields right before
+any threshold is applied.
 
 ## The cascade
 
@@ -23,11 +32,17 @@ calibrated confidence to decide whether to stop, and only escalates what is left
                      fields to read    confidence     calibrated confidence
 ```
 
-- **Stage 0** rejects blurry photos (asks for a new one) and straightens tilted pages.
-- **Stage A** embeds the page (CLIP image embedding) and looks for a confirmed template with
-  pgvector. Close match: reuse its field list. Near match: a person picks one of the top 3.
-  No match: today's flow (propose a template, a person confirms it). It never reads a value.
-- **Stage 1** reads each field with Tesseract and checks it against the field type.
+- **Stage 0** marks blurred pages unreadable (a person is asked for a new scan) and straightens
+  tilted pages.
+- **Stage A** embeds the page (CLIP image embedding) and searches the confirmed templates with
+  pgvector. It never reads a value.
+  - **Automatic reuse of a stored template is off on FUNSD:** no distance cut-off kept reuse
+    precision at 0.95, because FUNSD rarely repeats a layout.
+  - **It shows a person the 3 closest templates** to pick from (10% of validation lookups);
+    otherwise it falls back to proposing a new template.
+  - **It finds the same page scanned again:** for all 120 degraded rescans in the robustness test
+    the original came first. This is measured, but not yet wired up as a duplicate-upload check.
+- **Stage 1** reads each field with Tesseract.
 - **Stage 2** sends only the unresolved fields to a vision model, with a strict JSON schema.
 - A field is **accepted** when its *calibrated* confidence is at or above the threshold;
   everything else goes to a **person**. The target is 0.95 accuracy on accepted fields.
@@ -87,8 +102,8 @@ points of the floor is inside the run-to-run noise.
 
 ## What we found
 
-- **OCR alone reads 31.4% of FUNSD fields correctly** (Tesseract 5.3.4, 586 test fields). Main
-  causes: handwriting, multi-line answers, and labels with no answer read as values.
+- **OCR alone reads 31.4% of FUNSD fields correctly** (Tesseract 5.3.4, 586 test fields). The
+  causes were not broken down.
 - **Calibration is what keeps bad values out.** Tesseract's raw confidence is badly
   overconfident: expected calibration error 0.285 on test. Isotonic calibration fitted on train
   brings it to 0.083. On raw confidence, a 0.90 threshold would have accepted 61 test fields at
@@ -117,10 +132,12 @@ points of the floor is inside the run-to-run noise.
   cosine distance 0.012 of its original, while the closest *different* form seen was 0.035.
   Blurred and noisy rescans reach 0.098, which overlaps, so this would flag likely duplicates
   for a person rather than delete anything.
-- **pgvector skips its HNSW index at this size, correctly.** With 149 templates, `EXPLAIN
-  ANALYZE` shows a sequential scan plus a top-3 sort (estimated cost about 51, against 162-210 for
-  the index); both run in well under 1 ms. The index only pays off at thousands of rows. Also,
-  the planner needs `ANALYZE` after a bulk load, or it plans on stale statistics.
+- **pgvector's planner skips the HNSW index at this size, and it does not matter.** With 149
+  FUNSD templates (253 rows in the table), `EXPLAIN ANALYZE` shows a sequential scan plus a
+  top-3 sort, with an estimated cost of about 67 against about 206 for the index. Forcing the
+  index ran in 0.17 ms against 0.41 ms, so the estimate is off, but both are well under 1 ms
+  (`reports/template_lookup_explain.txt`). Also, the planner needs `ANALYZE` after a bulk load,
+  or it plans on stale statistics.
 
 ## CI/CD
 
@@ -130,7 +147,7 @@ and `:latest` (`cd.yml`). The box deploys by pulling (`scripts/deploy.sh`). Deta
 turn on branch protection: `docs/ci-cd.md`.
 
 - **lint**: `ruff check .`.
-- **test**: 314 tests against a real Postgres + pgvector service container, with Tesseract and
+- **test**: 319 tests against a real Postgres + pgvector service container, with Tesseract and
   the migrations. Tests never call a model or the network. The job also builds the
   traceability matrix for that run (`validation-docs` artifact; see [Validation](#validation)).
 - **eval-gate**: `scripts/smoke_eval.py` runs the whole cascade on 10 FUNSD test forms (easy,
@@ -157,6 +174,7 @@ the `champion` alias. To open the UI through code-server at `/proxy/5000/`, run
 ## Reviewing fields (API, guide, agent skill)
 
 - **API** (`app/review.py`):
+  - `GET /templates/{id}` returns `cascade_fields`: the fields that have label boxes, ready to submit.
   - `POST /documents` runs the cascade on a scan and stores every attempt.
   - `GET /documents/{id}/fields` returns each field's status, colour, confidence and reason.
   - `POST /documents/{id}/fields/{name}/review` lets a named person confirm or correct a field.
@@ -167,7 +185,8 @@ the `champion` alias. To open the UI through code-server at `/proxy/5000/`, run
 - **Agent skill** ([skills/form-extraction-review/](skills/form-extraction-review/SKILL.md)):
   teaches an AI agent to use the API. The agent explains which fields need review and why, and
   never marks a low-confidence field as final. It has examples and a 5-case eval with a grader.
-  The skill has not yet been run against a model.
+  A fresh agent that saw only the skill, the examples and the case inputs (not the checks, the
+  grader or the reference answers) passed all 5 cases. That is a small test: 5 cases, one run.
 
 ## Validation
 
@@ -231,8 +250,8 @@ Older tutorial notes: `docs/learning-notes.md`.
 
 ## Limitations
 
-- FUNSD is old US business paperwork, not clinic forms; it rarely repeats a layout, and its gold
-  has typos. Numbers on real forms will differ.
+- FUNSD is old US business paperwork (1980s-90s tobacco-industry documents); it rarely repeats
+  a layout, and its gold has typos. Numbers on other forms will differ.
 - One Stage 2 model was measured. `muse-spark-1.3` was skipped (projected ~₹325 against a ₹200
   budget), and no OpenAI key was available.
 - Validation is 40 forms. With about 180 accepted fields, the 95% interval on accuracy is
@@ -241,7 +260,9 @@ Older tutorial notes: `docs/learning-notes.md`.
 - The human review cost (₹0.83 per field) is an assumption, not a measurement.
 - Per-field-type thresholds in `cascade.yaml` (dates and numbers at 0.95) are not used yet; one
   threshold applies to every field.
-- Stored templates have no field regions, so a reused template sends every field to Stage 2.
+- The FUNSD templates in Stage A's memory have no field regions, so a reused template would send
+  every field to Stage 2. Templates can now carry label boxes (`GET /templates/{id}`), but nothing
+  fills them in automatically yet.
 - Stage 2's self-reported confidence changes between identical calls (34.8% identical), so
   routing is not fully repeatable.
 - The cascade API (`/documents`) has no authentication or roles. It trusts the reviewer name it
@@ -249,11 +270,15 @@ Older tutorial notes: `docs/learning-notes.md`.
 
 ## Next steps
 
-1. Measure on real, repeated forms (clinic intake sheets), where Stage A can reuse templates.
+1. Measure on forms that repeat a layout (for example one company's own order or registration
+   forms), where Stage A could reuse templates.
 2. Try a second Stage 2 model or provider, and calibrate each on the same validation forms.
 3. Store field regions with each confirmed template, so stages 1 and 2 can read crops.
 4. Time real reviewers, to replace the ₹0.83 per field assumption.
 5. Wire per-field-type thresholds, and add authentication and roles to the review API.
-6. Run the agent skill's 5-case eval against a model, and add cases from real reviewer sessions.
+6. Add skill eval cases from real reviewer sessions (bulk confirms, multi-line values, partial templates).
 7. Once a model meets the floor on validation, make the floor a hard CI gate. Because confidence is
    noisy, require a margin above 0.95, or average over repeated runs.
+8. Tried run-to-run agreement as a confidence signal; it didn't help (AUROC 0.54 vs 0.82). Of 509
+   fields answered twice, the 14 that disagreed were almost all wrong, but all 14 were already
+   below the threshold, and disagreement caught 12 of 131 wrong values against 118 for confidence.

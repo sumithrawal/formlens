@@ -95,3 +95,27 @@ def test_edit_and_reject_paths():
 def test_bad_upload_is_rejected():
     r = client.post("/templates/scan", files={"image": ("x.png", b"not an image", "image/png")})
     assert r.status_code == 400
+
+
+def test_template_label_boxes_come_back_ready_for_the_cascade():
+    draft = _scan()
+    fields = [dict(f) for f in draft["fields"]]
+    fields[0]["label_box"] = [10, 20, 90, 40]
+    r = client.post(f"/templates/{draft['id']}/decision", json={"action": "edited", "fields": fields})
+    assert r.status_code == 200, r.text
+    t = client.get(f"/templates/{draft['id']}").json()
+    assert t["cascade_fields"] == [{"name": fields[0]["name"], "label": fields[0]["label"], "label_box": [10, 20, 90, 40]}]
+    assert t["has_label_boxes"] is (len(fields) == 1)
+
+
+def test_template_without_label_boxes_says_so():
+    t = client.get(f"/templates/{_scan()['id']}").json()
+    assert t["cascade_fields"] == [] and t["has_label_boxes"] is False
+
+
+def test_bad_label_box_is_refused():
+    draft = _scan()
+    fields = [dict(f) for f in draft["fields"]]
+    fields[0]["label_box"] = [90, 20, 10, 40]          # x0 > x1
+    r = client.post(f"/templates/{draft['id']}/decision", json={"action": "edited", "fields": fields})
+    assert r.status_code == 422 and "label_box" in r.text

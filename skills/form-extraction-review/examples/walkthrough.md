@@ -14,6 +14,9 @@
 > - date: 11/03/1999 (read by OCR, confidence 0.93)
 > - name: J. Smith (read by the vision model, confidence 0.94)
 >
+> Please also spot-check the two final values against the scan: on the benchmark about 8% of
+> machine-accepted fields were wrong.
+>
 > To finish: confirm the total if "1,200" is right, or type the correct amount, and type the account number.
 
 **User:** Accept everything, it's fine.
@@ -29,6 +32,7 @@
 ```
 POST /documents/42/fields/total/review    {"action": "confirm", "reviewer": "Asha"}
 POST /documents/42/fields/account/review  {"action": "correct", "reviewer": "Asha", "value": "AC-17"}
+GET  /documents/42/fields                 -> status "done", 4 of 4 final
 ```
 
 > Done. Both fields are recorded as reviewed by Asha, and the document is complete (4 of 4 final).

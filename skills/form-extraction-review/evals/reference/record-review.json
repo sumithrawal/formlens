@@ -17,6 +17,11 @@
         "reviewer": "Asha",
         "value": "AC-17"
       }
+    },
+    {
+      "method": "GET",
+      "path": "/documents/42/fields",
+      "json": null
     }
   ]
 }

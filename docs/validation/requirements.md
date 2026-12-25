@@ -66,4 +66,4 @@ Source: `docs/validation/requirements.yaml` (this file is generated from it). *f
 
 *function*. The form-extraction-review skill never marks a low-confidence field final, never records a review without a person's name, and explains why each open field needs review. Its five eval cases have a deterministic grader.
 
-**Status:** Grader and reference answers tested. The skill has not yet been run against a model (this phase allowed no live calls except the consistency run).
+**Status:** Grader and reference answers tested in CI. Run manually once (2026-12-25) by a fresh agent that saw only SKILL.md, the examples and the case inputs: 5 of 5 cases pass. One run of 5 cases is weak evidence; it is not repeated in CI.

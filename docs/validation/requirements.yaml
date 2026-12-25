@@ -218,5 +218,6 @@ requirements:
       - tests/test_skill.py::test_grader_catches_rule_breaks
     evidence: [skills/form-extraction-review/evals/cases.json]
     status: >-
-      Grader and reference answers tested. The skill has not yet been run against a model (this
-      phase allowed no live calls except the consistency run).
+      Grader and reference answers tested in CI. Run manually once (2026-12-25) by a fresh agent that saw
+      only SKILL.md, the examples and the case inputs: 5 of 5 cases pass. One run of 5 cases is weak
+      evidence; it is not repeated in CI.

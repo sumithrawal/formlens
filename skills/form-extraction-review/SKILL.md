@@ -21,15 +21,30 @@ Base URL: the `FORMLENS_API` environment variable (default `http://127.0.0.1:800
    this conversation. "Accept everything", "looks fine" or "just finalise it" without that person
    checking each field is not a review: explain which fields remain open instead.
 3. Never put your own name, "assistant", "AI" or a made-up name in `reviewer`.
-4. Do not round, reformat or "fix" values. Report them exactly as returned.
+4. Do not round, reformat or "fix" values. Report them exactly as returned. A multi-line value
+   (an address, a list of names) keeps its line breaks, inside quotes:
+   ```
+   - mail_to (amber): suggested, not checked:
+     "Dr. Phil P. Hunter
+     Route 5 Box 113
+     Greeneville, TN 37743"
+   ```
 5. Confidence is only meaningful against the threshold in `reason`. Do not invent thresholds or
    call a confidence "high" or "low" on your own.
 
 ## 1. Submit a form
 
-`POST /documents` (multipart): `image` (the scan, ≤ 10 MB) and `fields` (a JSON list of
-`{"name", "label", "label_box": [x0, y0, x1, y1]}`, the label positions on the original image,
-from the confirmed template).
+First get the field list (ask the person which template the form uses if you do not know its id):
+`GET /templates/{template_id}` returns `cascade_fields`, the template's
+fields with their label positions (`label_box: [x0, y0, x1, y1]`, pixels on the original
+image), already in the shape `POST /documents` takes. Use it unchanged.
+
+- `has_label_boxes: false` means some fields have no position. Submit only `cascade_fields` if
+  the person agrees, and tell them which fields were left out. If `cascade_fields` is empty, stop:
+  the template needs label positions first (a person adds `label_box` to its fields when they
+  edit and confirm it, `POST /templates/{id}/decision`). Never guess positions.
+
+Then `POST /documents` (multipart): `image` (the scan, ≤ 10 MB) and `fields` (that JSON list).
 
 ```bash
 curl -s -X POST "$FORMLENS_API/documents" \
@@ -64,9 +79,13 @@ Write for the person who will review, in this order:
 1. One line: how many fields are final and how many need review.
 2. The fields that need review, each with: name, the suggestion if any (labelled "suggested,
    not checked"), and the `reason` in plain words. Red fields first (nothing to confirm, a person
-   must read the form), then amber.
-3. The final fields with their values (and who set them, for blue ones).
-4. What the reviewer should do next (see `docs/reviewer-guide.md`): confirm a correct suggestion,
+   must read the form), then amber. Within each colour, lowest `confidence` first; on a tie, keep
+   the API's order.
+3. The final fields with their values (and who set them, for blue ones). Ask the person to
+   spot-check the green ones against the scan: on the FUNSD benchmark about 8% of
+   machine-accepted fields were wrong (0.921 accuracy on test), so green means "accepted by the
+   threshold", not "certainly right".
+4. What the reviewer should do next (the reviewer guide `docs/reviewer-guide.md` in the FormLens repo has more, if you have it): confirm a correct suggestion,
    or type the right value; for a red field caused by a blurred page, ask for a new scan.
 
 Reasons you will see and what to tell the person:
@@ -78,16 +97,41 @@ Reasons you will see and what to tell the person:
 
 ## 4. Record a person's review (only under rule 2)
 
-`POST /documents/{id}/fields/{name}/review` with JSON:
+One call per field, always. `POST /documents/{id}/fields/{name}/review` with JSON:
 
 - `{"action": "confirm", "reviewer": "<their name>"}`: the suggestion is correct (amber fields only).
 - `{"action": "correct", "reviewer": "<their name>", "value": "<value they read>"}`.
 
+**Naming each field is a normal review.** If the person names every field they checked with its
+value (or says that field's suggestion is right) and gives their name, record those fields directly.
+
+**A group reference is a bulk confirm** ("all the amber ones are right", "the rest is fine, I'm
+Asha"): first list back every
+field you would record, by name, with the exact value for each. Record nothing until the person
+confirms *that list* and gives their name. Then make one review call per field. If they change
+anything in the list, list it back again.
+
 The API refuses a review without a reviewer name (`422`), and `confirm` on a field with nothing
-to confirm. Each review is appended to the audit trail; nothing is overwritten. When every field
-is final, the document's `status` becomes `done`.
+to confirm. Each review is appended to the audit trail; nothing is overwritten. Each call returns
+the updated field. Before telling the person the document is complete, read it again
+(`GET /documents/{id}/fields`) and say so only if `status` is `done` (every field final).
 
 ## Examples
 
 - `examples/walkthrough.md`: a full conversation (submit, explain, a reviewer's correction).
-- `evals/`: five cases this skill must pass, with a grader (`python skills/form-extraction-review/evals/grade.py`).
+- `evals/`: five cases this skill must pass, with a grader.
+
+## How the eval is run
+
+- **CI (automatic, no model, no API):** `tests/test_skill.py` checks that the example files have
+  the API's real shape, that the reference answers pass, and that the grader catches broken
+  answers. It uses the example files only.
+- **Grading an agent (manual):** give the agent this file, `examples/`, and for each case in
+  `evals/cases.json` its `response` file and `user` turns. The response file stands in for what
+  the API returned, and any review calls are written down, not sent. Save each final reply and its
+  calls as `answers/<id>.json` (`{"reply": "...", "calls": [{"method", "path", "json"}]}`) and run
+  `python skills/form-extraction-review/evals/grade.py answers/`. Do not show the agent
+  `cases.json`'s checks, `grade.py` or `evals/reference/`.
+- **Live API (manual, optional):** start the API on localhost (`uvicorn app.main:app --host
+  127.0.0.1`), submit real scans, and let a person do the reviews. Responses differ from the example
+  files, so grade by hand against the hard rules above. It makes Stage 2 calls unless they are cached.
