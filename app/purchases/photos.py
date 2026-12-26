@@ -5,13 +5,17 @@ groups.csv, for the Phase 9b classifier, but never labelled or evaluated. <type>
 group: several shots of the same item belong together, so they must never be split across train and
 test later (a model would be graded on a photo of something it has already seen).
 
+Folders starting with "_" (_original/: the untouched originals; _unclear/: not yet decided) are never read.
+manifest.csv (new name, original name, tag, source, sha256), written when the photos were sorted, gives each
+photo its source (e.g. whatsapp: recompressed, metadata stripped) so the eval can report it separately.
+
 Everything under data/photos/ stays on this box (git-ignored), groups.csv included.
 """
 from __future__ import annotations
 
 import csv
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 ROOT = Path("data/photos")
@@ -30,6 +34,8 @@ class Photo:
     nn: str
     shot: str
     warning: str = ""     # name not in the pattern, or its <type> disagrees with the folder
+    source: str = ""      # from manifest.csv (whatsapp, gemini, ...); "" if not listed
+    tag: str = ""         # data tag from manifest.csv; "" if not listed
 
 
 def parse(path: Path, root: Path) -> Photo:
@@ -44,19 +50,30 @@ def parse(path: Path, root: Path) -> Photo:
                  m["item"], m["nn"], m["shot"], warn)
 
 
+def manifest(root: Path = ROOT) -> dict[str, dict[str, str]]:
+    """{photo path relative to root: manifest row}; empty without root/manifest.csv."""
+    f = root / "manifest.csv"
+    return {r["photo"]: r for r in csv.DictReader(f.open())} if f.exists() else {}
+
+
 def discover(root: Path = ROOT, include_other: bool = False) -> tuple[list[Photo], list[str]]:
-    """(photos in the type folders, sorted; files outside them, which are skipped)."""
+    """(photos in the type folders, sorted; files outside them, which are skipped). "_" folders are ignored."""
     photos, loose = [], []
+    man = manifest(root)
     for p in sorted(root.rglob("*")) if root.exists() else []:
         if not p.is_file() or p.suffix.lower() not in EXT:
             continue
         rel = p.relative_to(root)
+        if rel.parts[0].startswith("_"):
+            continue
         if len(rel.parts) != 2 or rel.parts[0] not in FOLDERS:
             loose.append(rel.as_posix())
             continue
         if rel.parts[0] == "other" and not include_other:
             continue
-        photos.append(parse(p, root))
+        ph = parse(p, root)
+        m = man.get(ph.photo)
+        photos.append(replace(ph, source=m["source"], tag=m["tag"]) if m else ph)
     return photos, loose
 
 

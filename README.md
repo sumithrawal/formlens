@@ -40,10 +40,9 @@ together. Most numbers below are planted or synthetic: no real photos are labell
 | End to end, positives **silently missed** (read, stored, nothing said) | **0.063 [0.038–0.091]** | planted, n=300 positives (717 images) |
 | End to end, positives asked to retake the photo (`needs_retake`) | 0.620 [0.559–0.679] | planted, n=300 |
 | End to end, positives caught (strong or possible) | 0.317 [0.263–0.374] | planted, n=300 |
-| End to end, false alarms per 100 clean purchases | 2.25 [1.19–3.47] | planted, n=667 negatives |
+| End to end, false alarms per 100 clean purchases | 2.25 [1.19–3.47]; the hard negatives are adversarial by design (unlisted batches two look-alike characters from a listed one); the real-world rate is unknown until real data exists | planted, n=667 negatives |
 | Freshness, our delay (fetch → re-check of past purchases), median | 0.31 days | real, n=9,537 rows |
 | Freshness, regulator lag (alert month → first seen), median | 54.9 days, an upper bound from one month | real, n=1 month |
-| Photo type, candidate C (MobileNetV3-small), macro F1 | 1.000 [1.000–1.000], shadow mode only | synthetic, n=80 images |
 | Cost per purchase | ₹0 (Stage 2 vision model off) | – |
 
 - Silently missed is the safety number: a missed positive that nobody is told about. A `needs_retake` is not
@@ -53,8 +52,6 @@ together. Most numbers below are planted or synthetic: no real photos are labell
   left the read one cheap swap away from the listed batch: 13 became "possible". In 2, both swaps were read back,
   so the read was the listed batch itself: "strong". There were 0 false alarms from the other negative kinds and 0
   from OCR ghost rows. It is not a code bug ([docs/batchwatch-evals.md](docs/batchwatch-evals.md)).
-- The photo-type model decides nothing. While it is only a candidate, the type the user declares wins and the
-  model's guess is logged.
 - Pending (real photos not labelled yet). These rows say "pending" with the command that fills them:
   - purchase reading: `python -m scripts.label_purchases && python -m scripts.run_purchase_eval`
   - end to end: `python -m scripts.label_purchases && python -m scripts.run_e2e_eval --photos data/photos`
@@ -79,10 +76,12 @@ together. Most numbers below are planted or synthetic: no real photos are labell
 - The blur check dominates end-to-end loss, but mostly as retakes, not silent misses [planted]. Of 300
   positives, 186 were rejected as too blurry (needs retake) and 19 were silently missed: 10 with no batch found,
   9 misread beyond one swap. The threshold is untuned, and is not tuned on drawn images.
-- Photo type: C is the candidate for practical reasons. C (MobileNetV3-small) and B (CLIP + logistic
-  regression) tied on validation [synthetic]. C is 6.2 MB and runs in 25 ms (p50); B needs CLIP, which is 607 MB,
-  is not in the API image, and takes 155 ms. A (CLIP zero-shot) scored 0.442. Drawn classes are easy, so this is a
-  pipeline check. Promotion needs real photos and the rule written in advance in
+- Photo type: pipeline check on synthetic data (n=80); not a performance result; the model runs in shadow mode
+  (the type the user declares wins, and the model's guess is only logged). C (MobileNetV3-small) is the candidate
+  for practical reasons. C and B (CLIP + logistic regression) both scored macro F1 1.000 and tied on validation;
+  C is 6.2 MB and runs in 25 ms (p50), while B needs CLIP, which is 607 MB, is not in the API image, and takes
+  155 ms. A (CLIP zero-shot) scored 0.442. Drawn classes are easy. Promotion needs real photos and the rule
+  written in advance in
   [docs/photo-type.md](docs/photo-type.md): beat B by 0.03 macro F1 with the interval above 0.
 
 ## How it fits together

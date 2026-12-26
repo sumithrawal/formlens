@@ -161,7 +161,8 @@ def test_committed_baseline_has_the_batchwatch_gate():
 def test_matrix_shows_pending_cells_with_their_command():
     cells = bem.bw_cells({})
     real = [c for c in cells if c["data_tag"] == "real" and c["row"].startswith("purchase reading")]
-    assert real and all(c["status"] == "pending: no real data" and "run_purchase_eval" in c["command"] for c in real)
+    assert real and all(c["status"].startswith("pending: no") and "run_purchase_eval" in c["command"] for c in real)
+    assert any(c["row"] == "purchase reading: strip · whatsapp" for c in real)
     gen = [c for c in cells if c["data_tag"] == "generated"]
     assert gen and all(c["status"].startswith("skipped") for c in gen)
     pt_cells = {c["data_tag"]: c for c in cells if c["row"] == "photo-type"}

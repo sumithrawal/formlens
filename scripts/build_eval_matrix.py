@@ -185,6 +185,8 @@ BW_EXPECTED = [  # (bw_row, data tag, command that fills it, why it may be empty
                             ("synthetic", "python -m scripts.run_purchase_eval --synthetic", "pending"),
                             ("generated", "python -m scripts.run_purchase_eval --generated",
                              "skipped: no data/labels/generated.jsonl yet"))],
+    ("purchase reading: strip · whatsapp", "real", f"{LABEL} && python -m scripts.run_purchase_eval",
+     "pending: no labelled WhatsApp photos (recompressed, metadata stripped)"),
     ("matching", "planted", "python -m scripts.run_matching_eval", "pending"),
     *[(f"end-to-end: {t}", tag, cmd, why) for t in ("bill", "strip", "all")
       for tag, cmd, why in (("planted", "python -m scripts.run_e2e_eval", "pending"),
@@ -200,7 +202,7 @@ BW_EXPECTED = [  # (bw_row, data tag, command that fills it, why it may be empty
      "pending: no real photos in data/photos/{bill,strip,carton,other}/"),
     ("photo-type", "synthetic", "python -m scripts.synth_photo_types && python -m scripts.train_photo_type", "pending"),
     ("photo-type", "generated", "python -m scripts.train_photo_type --tag generated",
-     "skipped: no data/photos_synthetic/gemini/ yet"),
+     "skipped: data/photos_synthetic/gemini/ has 26 images and no 'other' class yet"),
 ]
 
 
@@ -235,8 +237,9 @@ def bw_cells(found: dict) -> list[dict]:
     seen, out = set(), []
     from app.evals.rows import ROW_ORDER
     known = {(a, b) for a, b, *_ in BW_EXPECTED}
-    extra = sorted(((r, t) for (r, t) in found if (r, t) not in known and r in ROW_ORDER),   # retired rows stay out
-                   key=lambda x: (ROW_ORDER.index(x[0]), x[1]))
+    base = lambda r: r.split(" · ")[0]          # noqa: E731  "purchase reading: strip · whatsapp" -> its row
+    extra = sorted(((r, t) for (r, t) in found if (r, t) not in known and base(r) in ROW_ORDER),  # retired rows stay out
+                   key=lambda x: (ROW_ORDER.index(base(x[0])), x[0], x[1]))
     order = BW_EXPECTED + [(r, t, "", "") for r, t in extra]
     for row, tag, cmd, why in order:
         if (row, tag) in seen:

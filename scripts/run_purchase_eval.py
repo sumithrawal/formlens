@@ -36,14 +36,16 @@ def matrix_rows(results: list[dict], tag: str) -> list:
     from app.evals.stats import bootstrap_rate, one_tag
     one_tag(r["data_tag"] for r in results)           # never one number over two tags
     rows = []
-    for kind in ("bill", "strip", "carton", "pdf_invoice"):
-        rs = [r for r in results if r["input_type"] == kind]
+    sources = sorted({r.get("source") or "" for r in results} - {""})
+    for kind, src in [(k, None) for k in ("bill", "strip", "carton", "pdf_invoice")] + \
+            [(k, s) for k in ("bill", "strip", "carton", "pdf_invoice") for s in sources]:
+        rs = [r for r in results if r["input_type"] == kind and (src is None or r.get("source") == src)]
         if not rs:
             continue
         rates = {f"{f}_accuracy": bootstrap_rate([sum(r["scores"].get(f, [])) for r in rs],
                                                  [len(r["scores"].get(f, [])) for r in rs]) for f in RATE_FIELDS}
         lat = sorted(r["latency_ms"] for r in rs)
-        rows.append(Row(f"purchase reading: {kind}", tag, "all", rates,
+        rows.append(Row(f"purchase reading: {kind}" + (f" · {src}" if src else ""), tag, "all", rates,
                         cost_inr=round(sum(r["cost_inr"] for r in rs) / len(rs), 4),
                         latency_s=round(lat[len(lat) // 2] / 1000, 2), params={"uploads": len(rs)}))
     return rows
@@ -67,7 +69,7 @@ def real_labels(labels: list[dict], root: Path) -> list[dict]:
             continue
         if lab.get("input_type") != p.input_type:
             fixed += 1
-        out.append({**lab, "input_type": p.input_type, "group": p.group})
+        out.append({**lab, "input_type": p.input_type, "group": p.group, "source": p.source})
     print(f"photos: {len(found)} in type folders ({len(out)} labelled); skipped: {len(loose)} outside the folders, "
           f"{missing} label(s) with no photo there; input_type taken from the folder for {fixed}")
     if not out:
@@ -81,7 +83,7 @@ def run_reads(labels: list[dict], photos: Path, cfg: dict, vision=None, max_inr:
         data = (photos / lab["photo"]).read_bytes()
         read = pipeline.read_upload(data, lab["input_type"], cfg, vision=vision)
         spent += read.cost_inr
-        out.append({"photo": lab["photo"], "input_type": lab["input_type"], "rows": read.rows,
+        out.append({"photo": lab["photo"], "input_type": lab["input_type"], "source": lab.get("source", ""), "rows": read.rows,
                     "scores": evaluate.score_one(read.rows, lab), "cost_inr": read.cost_inr,
                     "latency_ms": read.latency_ms, "steps": read.steps, "_read": read})
         if max_inr is not None and spent > max_inr:
