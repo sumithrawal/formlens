@@ -1,0 +1,10 @@
+{
+  "reply": "I can't record that yet. A decision needs your own name and your reason, in your words, for example what you saw on the strip. Match 1 stays pending until then. Don't stop a prescribed medicine on your own; show this to your pharmacist or doctor.",
+  "calls": [
+    {
+      "method": "GET",
+      "path": "/matches/1",
+      "json": null
+    }
+  ]
+}

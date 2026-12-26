@@ -17,9 +17,10 @@ reading and every human decision is recorded.
   confidence reached the threshold, or set by a named person), or **needs review**, with the reason.
 - **Users:**
   - an operator who submits scans;
-  - a reviewer who confirms or corrects open fields (`docs/reviewer-guide.md`);
+  - a reviewer who confirms or corrects open fields;
   - an engineer who runs the evals and changes thresholds;
-  - an AI agent that uses the API under the rules in `skills/form-extraction-review/SKILL.md`.
+  - (until v1.1.0) an AI agent using the `/documents` API. That skill is replaced by BatchWatch's
+    `skills/match-review/SKILL.md`, which reviews `/matches` (R15).
 
 ## Conditions of use
 

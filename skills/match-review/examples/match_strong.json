@@ -1,0 +1,94 @@
+{
+  "id": 1,
+  "tier": "strong",
+  "score": 1.0,
+  "status": "pending",
+  "reasons": {
+    "batch": {
+      "alert": "EXL24017",
+      "state": "exact",
+      "method": "confusion",
+      "trigram": 1.0,
+      "purchase": "EXL24017",
+      "confusion_cost": 0.0
+    },
+    "expiry": "agree",
+    "product": {
+      "state": "similar",
+      "similarity": 1.0
+    },
+    "thresholds": {
+      "method": "confusion",
+      "max_cost": 0.25,
+      "trgm_batch": 0.6,
+      "product_similar": 0.8,
+      "product_different": 0.2
+    }
+  },
+  "created_at": "2026-12-26T09:10:40.583710+00:00",
+  "run_id": 1,
+  "purchase": {
+    "id": 1,
+    "photo_sha256": "3ce0f9bb665295a573a2838cb5203cb23b04e7d92bdcca228b2fc93a862f0b65",
+    "line_no": 1,
+    "input_type": "strip",
+    "product_raw": "EXAMPLOL 500 TAB",
+    "product_norm": "examplol 500 tab",
+    "brand_raw": null,
+    "batch_raw": "EXL24017",
+    "batch_norm": "EXL24017",
+    "mfg_raw": null,
+    "mfg_date": null,
+    "exp_raw": null,
+    "exp_date": "2027-03-01",
+    "mrp": null,
+    "qty": null,
+    "pharmacy_name": null,
+    "pharmacy_licence": null,
+    "invoice_no": null,
+    "purchase_date": null,
+    "read_path": "ocr",
+    "field_confidence": {},
+    "qr_url": null,
+    "qr_payload": null,
+    "template_id": null,
+    "preprocess_steps": [],
+    "cost_inr": 0.0,
+    "latency_ms": null,
+    "stored_image": "uploads/purchases/p1.png",
+    "created_at": "2026-12-26T09:10:40.575716+00:00"
+  },
+  "alert": {
+    "id": 1,
+    "kind": "spurious",
+    "product_raw": "Examplol 500 Tablets IP",
+    "product_norm": "examplol 500 tablets",
+    "brand_raw": null,
+    "batch_raw": "EXL-24017",
+    "batch_norm": "EXL24017",
+    "mfg_raw": null,
+    "mfg_date": null,
+    "exp_raw": null,
+    "exp_date": "2027-03-01",
+    "manufacturer": null,
+    "reason": null,
+    "lab": "L",
+    "source": "cdsco_portal",
+    "source_url": null,
+    "alert_month": "2026-10-01",
+    "fetched_at": "2026-12-26T09:10:40.575716+00:00",
+    "loaded_at": "2026-12-26T09:10:40.575716+00:00",
+    "raw_sha256": "x"
+  },
+  "events": [
+    {
+      "id": 1,
+      "actor": "matcher:run 1",
+      "action": "proposed",
+      "reason": null,
+      "at": "2026-12-26T09:10:40.593219+00:00"
+    }
+  ],
+  "crop_url": "/matches/1/crop",
+  "message": "Possible match with a spurious (fake) medicine alert (Oct 2026), not confirmed. A person must compare the batch and product with the list. Don't stop a prescribed medicine on your own; show this to your pharmacist or doctor."
+}

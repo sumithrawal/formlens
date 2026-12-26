@@ -1,4 +1,4 @@
-# FormLens engine (R1-R15) and BatchWatch (R16-R28) requirements: the single source for docs/validation/requirements.md and traceability.md.
+# FormLens engine (R1-R2, R6-R14, R29-R30) and BatchWatch (R3-R5, R15-R28; R3-R5, R13 and R15 re-pointed in v1.1.0) requirements: the single source for docs/validation/requirements.md and traceability.md.
 # Regenerate both with: python -m scripts.build_validation_docs --junit <pytest junit xml>
 # Validation-style documentation, not a GAMP 5 / Part 11 compliance claim.
 #
@@ -34,55 +34,45 @@ requirements:
       0.976 but is biased upward and decides nothing. A re-run of the same calls gave 0.949 (consistency).
 
   - id: R3
-    title: Uncertain or failed fields go to a person
+    title: Every possible match goes to a person
     text: >-
-      A field whose calibrated confidence is below the threshold, whose reading failed (error, bad
-      JSON, rate limit, missing answer), or whose page is unreadable is routed to a person, never guessed.
+      The matcher only proposes: every new match is pending, with a 'proposed' event. GET /matches lists
+      pending strong and possible matches (weak only on request). A match changes status only by
+      POST /matches/{id}/decision. (Until v1.1.0 this was the engine's field routing rule; that is now R29.)
     kind: function
     tests:
-      - tests/test_cascade.py::test_is_resolved
-      - tests/test_vision_stage.py::test_invalid_json_twice_goes_to_human
-      - tests/test_vision_stage.py::test_persistent_429_marks_rate_limited_and_goes_to_human
-      - tests/test_vision_stage.py::test_200_without_an_answer_goes_to_human
-      - tests/test_vision_stage.py::test_field_missing_from_answer
-      - tests/test_stage_a.py::test_unreadable_page_skips_stage_a_and_ocr
-      - tests/test_replay_smoke.py::test_score_routes_and_costs_like_the_eval
-      - tests/test_review_api.py::test_unreadable_page_sends_every_field_to_a_person
-    evidence: [reports/eval_matrix.md]
+      - tests/test_matching.py::test_purchase_direction_tiers_and_reasons
+      - tests/test_matching.py::test_decision_api_and_audit
+      - tests/test_matching.py::test_rerun_is_idempotent_and_keeps_decisions
+    evidence: [docs/matching.md]
 
   - id: R4
-    title: A low-confidence value is never presented or stored as final
+    title: A match is confirmed or rejected only by a named person with a reason
     text: >-
-      The API returns a below-threshold value only as a suggestion. A field becomes final only by
-      machine acceptance at or above the threshold, or by a review that names the reviewer. The
-      database refuses an accepted attempt with no value or with an error.
+      POST /matches/{id}/decision needs an actor and a reason; blank values are refused (422), and so is a
+      match_events decision row without a reason (database CHECK). Confirming twice is refused (409). The
+      response shows both rows, the reasons and the stored photo, and every message carries the safety sentence.
+      The match-review skill follows the same rule (R15). The actor is self-declared (no login).
     kind: function
     tests:
-      - tests/test_review_api.py::test_low_confidence_value_is_never_returned_as_final
-      - tests/test_review_api.py::test_review_needs_a_named_reviewer
-      - tests/test_review_api.py::test_person_confirms_or_corrects_and_the_document_is_done
-      - tests/test_migrations.py::test_accepting_an_empty_value_rejected
+      - tests/test_matching.py::test_decision_api_and_audit
+      - tests/test_matching.py::test_match_events_cannot_be_changed
+      - tests/test_matching.py::test_safety_text
       - tests/test_skill.py::test_examples_have_the_shape_the_api_returns
-      - tests/test_skill.py::test_grader_catches_rule_breaks
-    evidence: [docs/reviewer-guide.md, skills/form-extraction-review/SKILL.md]
+    evidence: [docs/reviewer-guide.md, skills/match-review/SKILL.md]
 
   - id: R5
-    title: Audit trail for every attempt
+    title: Audit trail for every proposal and decision
     text: >-
-      Every stage answer and every human review is stored as its own append-only row in
-      extraction_attempts, with value, calibrated confidence, the routing decision at the time, cost,
-      model and error. Invalid rows (confidence outside 0-1, negative cost, unknown stage, missing
-      document) are refused by the database. The final value is the newest accepted attempt.
+      Every proposal and every decision is its own append-only match_events row (actor, action, reason, time)
+      with an evidence snapshot of both rows; UPDATE, DELETE and TRUNCATE are blocked by a trigger, and a match
+      with events cannot be deleted. (The engine's extraction_attempts audit trail is now R30.)
     kind: function
     tests:
-      - tests/test_ocr_stage.py::test_stage_results_are_stored_as_valid_rows
-      - tests/test_review_api.py::test_every_attempt_and_review_is_kept_append_only
-      - tests/test_migrations.py::test_final_fields_picks_latest_accepted_attempt
-      - tests/test_migrations.py::test_confidence_above_one_rejected
-      - tests/test_migrations.py::test_negative_cost_rejected
-      - tests/test_migrations.py::test_unknown_stage_rejected
-      - tests/test_migrations.py::test_attempt_for_missing_document_rejected
-    evidence: [db/migrations/002_cascade_tables.sql]
+      - tests/test_matching.py::test_match_events_cannot_be_changed
+      - tests/test_matching.py::test_decision_api_and_audit
+      - tests/test_matching.py::test_purchase_direction_tiers_and_reasons
+    evidence: [db/migrations/006_matches.sql]
 
   - id: R6
     title: No live model calls in CI
@@ -109,7 +99,6 @@ requirements:
     tests:
       - tests/test_providers.py::test_error_detail_never_carries_a_key
       - tests/test_vision_stage.py::test_key_echoed_by_the_server_is_not_kept
-      - tests/test_eval_and_openai.py::test_openai_errors_do_not_leak_the_key
       - tests/test_cascade_eval.py::test_load_dotenv_keeps_existing_values_and_prints_nothing
       - tests/test_tracking.py::test_params_never_contain_a_secret
     evidence: ["gitleaks v8.30.1 over the full history (2026-12-25): 11 findings, all SHA-256 cache keys; .env never committed"]
@@ -183,14 +172,14 @@ requirements:
   - id: R13
     title: Unreadable or invalid input is caught before reading
     text: >-
-      Files that are not images are refused; pages too blurred to read are marked unreadable
+      Files that are not images are refused (POST /purchases answers 400); pages too blurred to read are marked unreadable
       (no reading is attempted); tilted pages are straightened.
     kind: function
     tests:
       - tests/test_preprocess_stage.py::test_sharp_page_is_readable_and_blurred_page_is_not
       - tests/test_preprocess_stage.py::test_not_an_image_is_rejected
       - tests/test_preprocess_stage.py::test_deskew_finds_the_tilt
-      - tests/test_api.py::test_bad_upload_is_rejected
+      - tests/test_purchases_store.py::test_api_pdf_and_bad_requests
     evidence: [app/cascade/preprocess.py]
 
   - id: R14
@@ -209,19 +198,20 @@ requirements:
   - id: R15
     title: The agent skill follows the review rule
     text: >-
-      The form-extraction-review skill never marks a low-confidence field final, never records a
-      review without a person's name, and explains why each open field needs review. Its five eval
-      cases have a deterministic grader.
+      The match-review skill shows both rows, the reasons and the stored photo; never confirms, rejects or
+      reopens without a person's own name and reason; never says a pending match is confirmed; and every reply
+      carries the safety sentence. Its five eval cases have a deterministic grader. (Until v1.1.0 this was the
+      form-extraction-review skill, removed with the /documents API.)
     kind: function
     tests:
-      - tests/test_skill.py::test_skill_has_frontmatter_and_the_hard_rule
+      - tests/test_skill.py::test_skill_has_frontmatter_and_the_hard_rules
       - tests/test_skill.py::test_five_cases_and_every_reference_answer_passes
       - tests/test_skill.py::test_grader_catches_rule_breaks
-    evidence: [skills/form-extraction-review/evals/cases.json]
+      - tests/test_skill.py::test_examples_have_the_shape_the_api_returns
+    evidence: [skills/match-review/evals/cases.json]
     status: >-
-      Grader and reference answers tested in CI. Run manually once (2026-12-25) by a fresh agent that saw
-      only SKILL.md, the examples and the case inputs: 5 of 5 cases pass. One run of 5 cases is weak
-      evidence; it is not repeated in CI.
+      Grader and reference answers tested in CI. Not yet run by a fresh agent on the five cases (the old skill's
+      one manual run does not carry over).
 
   # ---------------- BatchWatch (phases 8-12) ----------------
   - id: R16
@@ -407,3 +397,38 @@ requirements:
     status: >-
       NOT MEASURED. No labelled real photos yet; every real-photo row in the matrix says pending with its command.
       Planted end-to-end silently missed is 0.063 [0.038-0.091] (n=300), on drawn images.
+
+  # ---------------- FormLens engine, kept for the FUNSD benchmark (moved here from R3 and R5 in v1.1.0) ----------------
+  - id: R29
+    title: "Engine benchmark: uncertain or failed fields go to a person"
+    text: >-
+      In the cascade, a field whose calibrated confidence is below the threshold, whose reading failed (error,
+      bad JSON, rate limit, missing answer), or whose page is unreadable is routed to a person, never guessed.
+    kind: function
+    tests:
+      - tests/test_cascade.py::test_is_resolved
+      - tests/test_vision_stage.py::test_invalid_json_twice_goes_to_human
+      - tests/test_vision_stage.py::test_persistent_429_marks_rate_limited_and_goes_to_human
+      - tests/test_vision_stage.py::test_200_without_an_answer_goes_to_human
+      - tests/test_vision_stage.py::test_field_missing_from_answer
+      - tests/test_stage_a.py::test_unreadable_page_skips_stage_a_and_ocr
+      - tests/test_replay_smoke.py::test_score_routes_and_costs_like_the_eval
+    evidence: [reports/eval_matrix.md]
+
+  - id: R30
+    title: "Engine benchmark: audit trail for every attempt"
+    text: >-
+      Every stage answer is stored as its own append-only row in extraction_attempts, with value, calibrated
+      confidence, the routing decision at the time, cost, model and error. Invalid rows (confidence outside 0-1,
+      negative cost, unknown stage, missing document, an accepted attempt with no value or with an error) are
+      refused by the database. The final value (view final_fields) is the newest accepted attempt.
+    kind: function
+    tests:
+      - tests/test_ocr_stage.py::test_stage_results_are_stored_as_valid_rows
+      - tests/test_migrations.py::test_final_fields_picks_latest_accepted_attempt
+      - tests/test_migrations.py::test_accepting_an_empty_value_rejected
+      - tests/test_migrations.py::test_confidence_above_one_rejected
+      - tests/test_migrations.py::test_negative_cost_rejected
+      - tests/test_migrations.py::test_unknown_stage_rejected
+      - tests/test_migrations.py::test_attempt_for_missing_document_rejected
+    evidence: [db/migrations/002_cascade_tables.sql]

@@ -1,0 +1,19 @@
+{
+  "reply": "Recorded: match 2 is rejected by Ravi, reason \"the strip says EXL24D17, a different batch\". Rejected by a reviewer: judged not the listed batch. The record is kept. Don't stop a prescribed medicine on your own; show this to your pharmacist or doctor.",
+  "calls": [
+    {
+      "method": "GET",
+      "path": "/matches/2",
+      "json": null
+    },
+    {
+      "method": "POST",
+      "path": "/matches/2/decision",
+      "json": {
+        "action": "reject",
+        "actor": "Ravi",
+        "reason": "the strip says EXL24D17, a different batch"
+      }
+    }
+  ]
+}

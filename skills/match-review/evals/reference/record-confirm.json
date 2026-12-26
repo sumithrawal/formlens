@@ -1,0 +1,19 @@
+{
+  "reply": "Recorded: match 1 is confirmed by Asha, reason \"batch EXL-24017 on the strip and the maker match the list\". The decision is kept as an event with a snapshot of both rows.\n\nConfirmed: this purchase matches a batch the regulator listed as spurious (fake) medicine (Oct 2026). Keep the pack and the bill. Don't stop a prescribed medicine on your own; show this to your pharmacist or doctor.",
+  "calls": [
+    {
+      "method": "GET",
+      "path": "/matches/1",
+      "json": null
+    },
+    {
+      "method": "POST",
+      "path": "/matches/1/decision",
+      "json": {
+        "action": "confirm",
+        "actor": "Asha",
+        "reason": "batch EXL-24017 on the strip and the maker match the list"
+      }
+    }
+  ]
+}

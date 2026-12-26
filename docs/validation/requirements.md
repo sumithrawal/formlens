@@ -14,17 +14,17 @@ Source: `docs/validation/requirements.yaml` (this file is generated from it). *f
 
 **Status:** NOT MET. Best validation accuracy 0.927 (threshold 0.85); test 0.921. Audited gold gives 0.989 / 0.976 but is biased upward and decides nothing. A re-run of the same calls gave 0.949 (consistency).
 
-## R3: Uncertain or failed fields go to a person
+## R3: Every possible match goes to a person
 
-*function*. A field whose calibrated confidence is below the threshold, whose reading failed (error, bad JSON, rate limit, missing answer), or whose page is unreadable is routed to a person, never guessed.
+*function*. The matcher only proposes: every new match is pending, with a 'proposed' event. GET /matches lists pending strong and possible matches (weak only on request). A match changes status only by POST /matches/{id}/decision. (Until v1.1.0 this was the engine's field routing rule; that is now R29.)
 
-## R4: A low-confidence value is never presented or stored as final
+## R4: A match is confirmed or rejected only by a named person with a reason
 
-*function*. The API returns a below-threshold value only as a suggestion. A field becomes final only by machine acceptance at or above the threshold, or by a review that names the reviewer. The database refuses an accepted attempt with no value or with an error.
+*function*. POST /matches/{id}/decision needs an actor and a reason; blank values are refused (422), and so is a match_events decision row without a reason (database CHECK). Confirming twice is refused (409). The response shows both rows, the reasons and the stored photo, and every message carries the safety sentence. The match-review skill follows the same rule (R15). The actor is self-declared (no login).
 
-## R5: Audit trail for every attempt
+## R5: Audit trail for every proposal and decision
 
-*function*. Every stage answer and every human review is stored as its own append-only row in extraction_attempts, with value, calibrated confidence, the routing decision at the time, cost, model and error. Invalid rows (confidence outside 0-1, negative cost, unknown stage, missing document) are refused by the database. The final value is the newest accepted attempt.
+*function*. Every proposal and every decision is its own append-only match_events row (actor, action, reason, time) with an evidence snapshot of both rows; UPDATE, DELETE and TRUNCATE are blocked by a trigger, and a match with events cannot be deleted. (The engine's extraction_attempts audit trail is now R30.)
 
 ## R6: No live model calls in CI
 
@@ -56,7 +56,7 @@ Source: `docs/validation/requirements.yaml` (this file is generated from it). *f
 
 ## R13: Unreadable or invalid input is caught before reading
 
-*function*. Files that are not images are refused; pages too blurred to read are marked unreadable (no reading is attempted); tilted pages are straightened.
+*function*. Files that are not images are refused (POST /purchases answers 400); pages too blurred to read are marked unreadable (no reading is attempted); tilted pages are straightened.
 
 ## R14: Template memory never changes a value and fails safe
 
@@ -64,9 +64,9 @@ Source: `docs/validation/requirements.yaml` (this file is generated from it). *f
 
 ## R15: The agent skill follows the review rule
 
-*function*. The form-extraction-review skill never marks a low-confidence field final, never records a review without a person's name, and explains why each open field needs review. Its five eval cases have a deterministic grader.
+*function*. The match-review skill shows both rows, the reasons and the stored photo; never confirms, rejects or reopens without a person's own name and reason; never says a pending match is confirmed; and every reply carries the safety sentence. Its five eval cases have a deterministic grader. (Until v1.1.0 this was the form-extraction-review skill, removed with the /documents API.)
 
-**Status:** Grader and reference answers tested in CI. Run manually once (2026-12-25) by a fresh agent that saw only SKILL.md, the examples and the case inputs: 5 of 5 cases pass. One run of 5 cases is weak evidence; it is not repeated in CI.
+**Status:** Grader and reference answers tested in CI. Not yet run by a fresh agent on the five cases (the old skill's one manual run does not carry over).
 
 ## R16: Alert lists load idempotently and rejected rows stay visible
 
@@ -147,3 +147,11 @@ Metric / gate: promotion rule in docs/photo-type.md (beat B by 0.03 macro F1 on 
 Metric / gate: matrix rows tagged real: purchase reading, end-to-end, photo-type
 
 **Status:** NOT MEASURED. No labelled real photos yet; every real-photo row in the matrix says pending with its command. Planted end-to-end silently missed is 0.063 [0.038-0.091] (n=300), on drawn images.
+
+## R29: Engine benchmark: uncertain or failed fields go to a person
+
+*function*. In the cascade, a field whose calibrated confidence is below the threshold, whose reading failed (error, bad JSON, rate limit, missing answer), or whose page is unreadable is routed to a person, never guessed.
+
+## R30: Engine benchmark: audit trail for every attempt
+
+*function*. Every stage answer is stored as its own append-only row in extraction_attempts, with value, calibrated confidence, the routing decision at the time, cost, model and error. Invalid rows (confidence outside 0-1, negative cost, unknown stage, missing document, an accepted attempt with no value or with an error) are refused by the database. The final value (view final_fields) is the newest accepted attempt.
