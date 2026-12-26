@@ -9,7 +9,7 @@ def test_health():
 
 
 def test_title_and_version():
-    assert (app.title, app.version) == ("BatchWatch", "1.0.0")
+    assert (app.title, app.version) == ("BatchWatch", "1.1.0")
 
 
 def test_only_the_batchwatch_routes_are_served():

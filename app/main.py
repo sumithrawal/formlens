@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from .matching.api import router as matches_router
 from .purchases.api import router as purchases_router
 
-app = FastAPI(title="BatchWatch", version="1.0.0")
+app = FastAPI(title="BatchWatch", version="1.1.0")
 app.include_router(purchases_router)   # /purchases (app/purchases/api.py)
 app.include_router(matches_router)     # /matches (app/matching/api.py)
 

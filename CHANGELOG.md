@@ -13,7 +13,7 @@ benchmark never used are removed. The cascade and the FUNSD benchmark stay.
 - Migration 007 drops the tables `submissions` and `review_events`. Back them up before deploying if you want their
   rows: a database that has used the form flow loses them. `form_templates` and the view `final_fields` stay.
 - `to_snake` and `FIELD_TYPES` moved to `app/common.py`.
-- The FastAPI app is titled BatchWatch, version 1.0.0.
+- The FastAPI app is titled BatchWatch, version 1.1.0 (pyproject.toml matches).
 - `skills/match-review` replaces `skills/form-extraction-review`: it reviews `/matches`, shows both rows, the
   reasons and the photo, and never decides without a person's name and reason. Its 5-case eval has a deterministic
   grader. `docs/reviewer-guide.md` is rewritten for match review.

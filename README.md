@@ -141,7 +141,7 @@ python -m scripts.fetch_alerts && python -m scripts.load_alerts   # polite, cach
 python -m scripts.run_matcher --direction alerts                  # re-check past purchases against new rows
 ```
 
-API (BatchWatch 1.0.0; these are its only routes):
+API (BatchWatch 1.1.0; these are its only routes):
 - `GET /health`.
 - `POST /purchases` (a file plus `input_type`: bill | strip | carton | pdf_invoice) returns `read`, `needs_retake`
   or, once a photo-type champion exists, `needs_user_label`. `GET /purchases/{id}` returns one purchase.

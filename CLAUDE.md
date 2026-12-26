@@ -1,6 +1,6 @@
 # BatchWatch
 
-BatchWatch (v1.0.0) checks household medicine purchases against India's NSQ / spurious lists. Its extraction
+BatchWatch (v1.1.0) checks household medicine purchases against India's NSQ / spurious lists. Its extraction
 engine is the FormLens cascade below; the Python package stays `app/`. The repository is
 https://github.com/sumithrawal/batchwatch (renamed from formlens; the folder on the box stays `~/projects/formlens`),
 and the image is `ghcr.io/sumithrawal/batchwatch`, public (`docs/ci-cd.md`). Release notes: `CHANGELOG.md`.
