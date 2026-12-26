@@ -1,4 +1,5 @@
-from app.extractor import normalize_proposal, to_snake
+from app.common import to_snake
+from app.extractor import normalize_proposal
 from app.validation import check_field_definitions, validate_answers
 
 FIELDS = [

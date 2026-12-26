@@ -23,7 +23,7 @@ from typing import Any
 import httpx
 import psycopg
 
-from app.extractor import to_snake
+from app.common import to_snake
 
 URL = "https://guillaumejaume.github.io/FUNSD/dataset.zip"
 # Checksum of the official zip (downloaded 2026-12-24). Guards against a corrupt or changed file.

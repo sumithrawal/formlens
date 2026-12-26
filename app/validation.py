@@ -9,7 +9,8 @@ import re
 from datetime import date
 from typing import Any
 
-FIELD_TYPES = {"text", "integer", "number", "date", "boolean", "choice"}
+from .common import FIELD_TYPES
+
 _NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _TRUE = {"true", "yes", "y", "1", "checked"}
 _FALSE = {"false", "no", "n", "0", "unchecked"}

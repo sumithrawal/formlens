@@ -10,12 +10,11 @@ from __future__ import annotations
 import base64
 import json
 import os
-import re
 from typing import Any, Protocol
 
 import httpx
 
-from .validation import FIELD_TYPES
+from .common import FIELD_TYPES, to_snake  # noqa: F401  (to_snake re-exported for old callers)
 
 PROMPT_VERSION = "v2"
 PROMPT = """You are reading a photo of a paper form. List every input field a person fills in.
@@ -47,14 +46,6 @@ confidence is your own 0 to 1 estimate that you read this field correctly."""
 
 class Extractor(Protocol):
     def propose(self, image_png: bytes) -> dict[str, Any]: ...
-
-
-def to_snake(label: str) -> str:
-    """'Date of Birth (DD/MM)' -> 'date_of_birth_dd_mm'."""
-    s = re.sub(r"[^a-zA-Z0-9]+", "_", label.strip().lower()).strip("_")
-    if not s or not s[0].isalpha():
-        s = "field_" + s
-    return s[:64]
 
 
 def normalize_proposal(raw: dict[str, Any]) -> dict[str, Any]:
