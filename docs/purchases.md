@@ -122,7 +122,13 @@ linking to:
 
 ## 5. Evaluation
 
-- Photos go in `data/photos/` and labels in `data/labels/purchases.jsonl`. Both stay on this box (git-ignored).
+- Photos go in `data/photos/{bill,strip,carton,other,pdf}/`, named `<type>_<item>_<nn>_<shot>.jpg`; labels go in
+  `data/labels/purchases.jsonl`. Both stay on this box (git-ignored).
+  - The folder is the input type (`pdf/` = pdf_invoice). `other/` is never labelled or evaluated; it is kept for the
+    Phase 9b classifier. Files outside these folders are listed and skipped.
+  - `data/photos/groups.csv` (rewritten by both scripts) gives each photo its group `<type>_<item>_<nn>`: shots of the
+    same item. They must stay together when the data is split later. A name that doesn't fit the pattern is its own group.
+  - Labels are keyed by the path under `data/photos/`. The eval takes the input type from the folder, not the label.
 - **Label:** `python -m scripts.label_purchases`. It writes a preview to `data/labels/preview.png` (open it in code-server),
   asks for each field with no suggestions, and appends one JSON line per photo.
 - **Run:** `python -m scripts.run_purchase_eval`. Add `--templates` for the pharmacy hit rate. Use `--synthetic` to run on

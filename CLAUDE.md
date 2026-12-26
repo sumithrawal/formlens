@@ -70,7 +70,8 @@ a person. Design and source research: `docs/alerts.md`.
   switched in `cascade.yaml` `purchases:`; bills redacted before storing or Stage 2). Batch/product/date normalisation
   for purchases also comes only from `app/alerts/normalise.py`. API `POST /purchases`, `GET /purchases/{id}`.
   Stage 2 for purchases is off (`vision_model: null`); confidences are uncalibrated, so nothing is machine-accepted.
-  Real photos `data/photos/` + labels `data/labels/` stay on the box (git-ignored); label with
+  Real photos `data/photos/{bill,strip,carton,other,pdf}/<type>_<item>_<nn>_<shot>.jpg` (folder = input type,
+  other/ skipped, `groups.csv` from the names; `app/purchases/photos.py`) + labels `data/labels/` stay on the box (git-ignored); label with
   `python -m scripts.label_purchases`, eval `python -m scripts.run_purchase_eval [--synthetic] [--templates]`
   (MLflow `batchwatch-purchases`). Tests use generated fixtures only (`scripts/synth_purchases.py`).
 - Matching (Phase 10, `docs/matching.md`): migration 006 `matches` (tier strong/possible/weak, reasons jsonb,

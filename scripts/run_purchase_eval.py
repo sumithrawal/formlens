@@ -5,6 +5,9 @@ experiment `batchwatch-purchases`.
     python -m scripts.run_purchase_eval --synthetic             # generated set (scripts/synth_purchases.py), clearly labelled
     python -m scripts.run_purchase_eval --synthetic --templates # + Stage A pharmacy template hit rate (needs Postgres + CLIP)
 
+Real photos: data/photos/{bill,strip,carton,pdf}/ (other/ skipped; app/purchases/photos.py). The input type
+comes from the folder, not the label; only labelled photos are scored; groups.csv is rewritten first.
+
 Stage 2 is never called unless you pass --vision MODEL and a --max-inr budget (the plan is printed
 first and the run stops before the budget is passed). Reports: reports/purchases/ (git-ignored).
 """
@@ -25,6 +28,28 @@ REPORTS = Path("reports/purchases")
 
 def load_labels(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+
+
+def real_labels(labels: list[dict], root: Path) -> list[dict]:
+    """Labels for photos that exist in the type folders, with input_type and group from the path."""
+    from app.purchases import photos as ph
+    ph.write_groups(root)
+    found, loose = ph.discover(root)
+    by_path = {p.photo: p for p in found}
+    out, missing, fixed = [], 0, 0
+    for lab in labels:
+        p = by_path.get(lab["photo"])
+        if p is None:                       # moved, deleted, in other/, or an old flat-layout label
+            missing += 1
+            continue
+        if lab.get("input_type") != p.input_type:
+            fixed += 1
+        out.append({**lab, "input_type": p.input_type, "group": p.group})
+    print(f"photos: {len(found)} in type folders ({len(out)} labelled); skipped: {len(loose)} outside the folders, "
+          f"{missing} label(s) with no photo there; input_type taken from the folder for {fixed}")
+    if not out:
+        raise SystemExit("no labelled photos in data/photos/{bill,strip,carton,pdf}/: run python -m scripts.label_purchases")
+    return out
 
 
 def run_reads(labels: list[dict], photos: Path, cfg: dict, vision=None, max_inr: float | None = None) -> list[dict]:
@@ -97,6 +122,8 @@ def main() -> None:
     if not a.labels.exists():
         raise SystemExit(f"no labels at {a.labels}: run python -m scripts.label_purchases first")
     labels = load_labels(a.labels)
+    if not a.synthetic:
+        labels = real_labels(labels, a.photos)
     cfg = pipeline.load_purchase_config()
     vision = None
     if a.vision:

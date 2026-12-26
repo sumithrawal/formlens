@@ -1,7 +1,12 @@
 """Label your purchase photos: shows each photo, asks for the fields, appends to data/labels/purchases.jsonl.
 
-    python -m scripts.label_purchases                     # every photo in data/photos/ not yet labelled
-    python -m scripts.label_purchases --type strip        # set the input type for all (else asked per photo)
+    python -m scripts.label_purchases                     # every photo not yet labelled
+    python -m scripts.label_purchases --only strip        # one folder
+
+Layout (app/purchases/photos.py): data/photos/{bill,strip,carton,other,pdf}/<type>_<item>_<nn>_<shot>.jpg.
+The folder is the input type (pdf/ = pdf_invoice); other/ is skipped. Files outside these folders are
+listed and skipped. data/photos/groups.csv (same <type>_<item>_<nn> = same item) is rewritten each run.
+Labels are keyed by the path under data/photos/, e.g. "strip/strip_dolo650_01_a.jpg".
 
 Showing the photo: a downscaled copy is written to data/labels/preview.png; open it in code-server
 (it refreshes when it changes). Nothing is read for you (no suggestions), so the labels are your own
@@ -17,9 +22,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-PHOTOS, LABELS = Path("data/photos"), Path("data/labels/purchases.jsonl")
-TYPES = ("bill", "strip", "carton", "pdf_invoice")
-EXT = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".pdf"}
+from app.purchases import photos as ph
+
+PHOTOS, LABELS = ph.ROOT, Path("data/labels/purchases.jsonl")
 ITEM = [("product", "product / brand as printed"), ("batch", "batch no."), ("mfg", "mfg date (e.g. 03/2025)"),
         ("exp", "expiry (e.g. 02/27, MAR-27)"), ("mrp", "MRP ₹ (number)"), ("qty", "qty (bills only)")]
 HEADER = [("pharmacy_name", "pharmacy name"), ("pharmacy_licence", "D.L. no."), ("invoice_no", "bill / invoice no."),
@@ -53,10 +58,9 @@ def ask(prompt: str, number: bool = False):
             print("    a number, please")
 
 
-def label_one(path: Path, kind: str | None) -> dict:
-    while kind not in TYPES:
-        kind = input(f"  type {TYPES}: ").strip()
-    rec: dict = {"photo": path.name, "input_type": kind, "items": []}
+def label_one(photo: ph.Photo) -> dict:
+    kind = photo.input_type
+    rec: dict = {"photo": photo.photo, "input_type": kind, "group": photo.group, "items": []}
     if kind in ("bill", "pdf_invoice"):
         for k, p in HEADER:
             rec[k] = ask(p)
@@ -74,20 +78,27 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--photos", type=Path, default=PHOTOS)
     ap.add_argument("--labels", type=Path, default=LABELS)
-    ap.add_argument("--type", choices=TYPES)
+    ap.add_argument("--only", choices=[f for f in ph.FOLDERS if f != "other"], help="label one folder")
     a = ap.parse_args()
     a.labels.parent.mkdir(parents=True, exist_ok=True)
+    print(f"groups: {ph.write_groups(a.photos)}")
+    found, loose = ph.discover(a.photos)
+    if loose:
+        print(f"skipped {len(loose)} file(s) outside {sorted(set(ph.FOLDERS))}/, e.g. {loose[0]!r}")
+    for p in found:
+        if p.warning:
+            print(f"  note: {p.photo}: {p.warning}")
     done = {json.loads(x)["photo"] for x in a.labels.read_text().splitlines() if x.strip()} if a.labels.exists() else set()
-    todo = sorted(p for p in a.photos.glob("*") if p.suffix.lower() in EXT and p.name not in done)
+    todo = [p for p in found if p.photo not in done and (a.only is None or p.photo.startswith(a.only + "/"))]
     print(f"{len(todo)} to label, {len(done)} done. Preview: {a.labels.parent / 'preview.png'}")
     for i, p in enumerate(todo, 1):
-        print(f"\n[{i}/{len(todo)}] {p.name}")
-        preview(p, a.labels.parent / "preview.png")
+        print(f"\n[{i}/{len(todo)}] {p.photo}  ({p.input_type}, group {p.group})")
+        preview(a.photos / p.photo, a.labels.parent / "preview.png")
         if input("  label it? [Y/n/q] ").strip().lower() in ("n", "q"):
             if input("  quit? [y/N] ").strip().lower() == "y":
                 break
             continue
-        rec = label_one(p, a.type)
+        rec = label_one(p)
         with a.labels.open("a") as f:          # append one line at a time: quitting keeps what you did
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     print("done")
