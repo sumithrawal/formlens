@@ -134,3 +134,42 @@ Planted matching without images (Phase 10, reproduced exactly): 0.916 [0.907–0
 Freshness: one alerts-direction run so far (2026-12-26). That run re-checked every row 0.31 days after
 the files were fetched, and the November 2026 list 55 days after the month began. With one run the
 interval has no spread. It gets one value per month once the monthly timer runs.
+
+## Every end-to-end false alarm, inspected (2026-12-26)
+
+Planted test run at `bb6a1ae` (rerun with `--keep`, same numbers): 15 clean purchase rows got a strong or possible
+match, the 2.25 per 100 (n = 667) in the matrix. Each one was traced: the image, what OCR read, the listed batch it
+matched, and why.
+
+| image | type | printed (planted, unlisted) | OCR read | listed batch matched | tier | why |
+|---|---|---|---|---|---|---|
+| 58 | strip | TDBZ40O9 | TDBZ4009 | TDB24009 | possible | O read as 0; Z/2 left (cost 0.25) |
+| 151 | strip | S-I99/2S | S-199/2S | S-199/25 | possible | I read as 1; S/5 left |
+| 233 | strip | CDLAN8OO5 | CDLAN8005 | CDLAN8005 | **strong** | both O read as 0: exact |
+| 255 | strip | 8GL25O945 | 8GL250945 | BGL250945 | possible | O→0; 8/B left |
+| 261 | strip | TL104AOG0 | TL104A0G0 | TL104A060 (2 rows: PDF + portal) | possible | O→0; G/6 left |
+| 287 | strip | 12S0813 | 1250813 | L250813 | possible | S→5; 1/L left |
+| 530 | bill | MTZ5O990 | MTZ50990 | MT250990 | possible | O→0; Z/2 left |
+| 591 | bill | E1T1I04 | E1T1104 | ELT1104 (2 rows) | possible | I→1; 1/L left |
+| 596 | bill | M25800OO1 | M25800001 | M25800001 | **strong** | both O read as 0: exact |
+| 597 | bill | 53I-76L | 531-76L | 531-761 | possible | I→1; L/1 left |
+| 614 | bill | CLF- 2ZO13 | CLF- 2Z013 | CLF- 22013 | possible | O→0; Z/2 left |
+| 666 | bill | CZT-2I0L | CZT-210L | CZT-2101 | possible | I→1; L/1 left |
+| 673 | bill | C21F943OL1 | C21F9430L1 | C21F943011 | possible | O→0; L/1 left |
+| 685 | bill | NTK-I8O04 | NTK-I8004 | NTK-18004 | possible | O→0; I/1 left |
+| 692 | bill | 4O1B3 | 401B3 | 40183 (2 rows) | possible | O→0; B/8 left |
+
+One cause for all 15. Every one is a `hard_2swap` negative: an unlisted batch made from a listed one by turning
+two characters into their look-alikes (0→O, 1→I/L, 5→S, 8→B, 2→Z, 6→G), with the same product. Printed in these
+fonts, a letter and its digit partner look nearly the same, and Tesseract reads one of them back as the digit (O→0,
+I→1, S→5). That leaves the read one cheap swap from the listed batch, so the match is "possible" (13 cases). In 2
+cases both swaps were read back, so the read was exactly the listed batch: "strong". All were mild-condition
+images. There were 0 false alarms from the other negative kinds (easy, hard_edit, other_product) and 0 from OCR
+ghost rows. So the rise from Phase 11's 0.38 per 100 is entirely the new negative kind.
+
+**Not a bug.** Our code does not fold letters into digits (`batch_norm` leaves O/0 and I/1 alone, by design). The
+digits came from Tesseract reading glyphs that really are ambiguous. On paper, these "negatives" are
+indistinguishable from a listed batch with a misread, and sending them to a person is the intended trade-off: the
+same rule catches 0.243 of positives only as "possible". Nothing was changed, nothing was tuned, and the eval was
+not re-run, so the matrix stands. The two strong ones are a risk note, not a fix: "strong" means "the batch we
+read is the listed batch", not "the printed batch is". See `docs/risk-notes.md`.

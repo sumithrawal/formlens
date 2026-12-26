@@ -31,3 +31,15 @@ Collected while building; Phase 12 turns them into the risk file (hazard, cause,
   and stores nothing.
 - It must not be tuned on drawn or generated images. Tune it on labelled real photos, and report both
   sides: retakes asked for, and silent misses let through.
+
+## "Strong" is about what was read, not what is printed
+
+- A strong match means the batch OCR read equals a listed batch and the product agrees. When a printed batch
+  differs from a listed one only by look-alike characters (O/0, I/1, S/5), OCR can read it as the listed batch.
+  In the end-to-end eval, 2 of 667 clean purchases became strong this way, and 13 became possible
+  (`docs/batchwatch-evals.md`, "Every end-to-end false alarm, inspected").
+- Effect: an unaffected strip can be shown as a strong match, and a reviewer who trusts the tier may tell the
+  household its medicine is on the list.
+- Control in place: nothing is confirmed without a person (`/matches` decision needs actor + reason), and the
+  stored image is in the evidence snapshot. Needed for Phase 12: the review screen shows the photo crop of the
+  batch next to the listed batch, and the reviewer is asked to compare the characters, not the tier.
