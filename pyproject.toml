@@ -1,4 +1,11 @@
-# Tool settings only (the app is not packaged). CI runs `ruff check .` with these rules.
+# Project metadata and tool settings. The app is not packaged (no build backend): run it from the repo.
+[project]
+name = "batchwatch"
+version = "1.0.0"
+description = "Household medicine purchases checked against India's NSQ / spurious drug lists; a person confirms every match."
+requires-python = ">=3.12"
+
+# CI runs `ruff check .` with these rules.
 [tool.ruff]
 line-length = 130
 extend-exclude = ["mlruns", "data", "uploads"]

@@ -21,7 +21,7 @@ services:
   # `docker compose up -d` for development still starts just the database. Used by scripts/deploy.sh.
   api:
     profiles: ["deploy"]
-    image: ghcr.io/sumithrawal/formlens:${FORMLENS_TAG:-latest}
+    image: ghcr.io/sumithrawal/batchwatch:${BATCHWATCH_TAG:-latest}   # was ghcr.io/sumithrawal/formlens before v1.0.0
     env_file:
       - path: .env              # keys stay on the box, never in the image
         required: false

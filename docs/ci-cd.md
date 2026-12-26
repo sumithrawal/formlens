@@ -133,7 +133,7 @@ disagreed with the gold, so the audited score is biased upward and never decides
 ## CD (`.github/workflows/cd.yml`): every push to main
 
 Builds the `Dockerfile` (API only: `requirements-api.txt`, Tesseract, migrations; runs as a
-non-root user, with a health check) and pushes `ghcr.io/sumithrawal/formlens:<full commit sha>` and
+non-root user, with a health check) and pushes `ghcr.io/sumithrawal/batchwatch:<full commit sha>` and
 `:latest`, logging in with the per-run `GITHUB_TOKEN` (`packages: write`). Layers are cached in the
 GitHub Actions cache. CD does not wait for CI on main; branch protection (below) makes sure only
 green PRs reach main.
@@ -142,7 +142,7 @@ green PRs reach main.
 
 `scripts/deploy.sh`: `docker compose --profile deploy pull api`, `up -d`, migrations from the new
 image, then up to 60 s of `curl http://127.0.0.1:8000/health`; on failure it prints the API logs and
-exits 1. Roll back with `FORMLENS_TAG=<older sha> scripts/deploy.sh`. The API listens on
+exits 1. Roll back with `BATCHWATCH_TAG=<older sha> scripts/deploy.sh` (images before v1.0.0 are under `ghcr.io/sumithrawal/formlens`). The API listens on
 127.0.0.1:8000 only; Caddy, code-server and cron are unchanged.
 
 One-time setup on the box (not done yet; do it after the first image exists on ghcr.io):
@@ -168,3 +168,14 @@ The check names only show up in the list after CI has run once (on the PR).
 Note: on a private repo, rulesets and branch protection need a paid plan (GitHub Pro / Team).
 On the Free plan the page says so; the checks still run and show on every PR, they just can't
 block the merge.
+
+### Deploying an image built on the box (v1.0.0)
+
+The image is `ghcr.io/sumithrawal/batchwatch` from v1.0.0 on; images from before are under
+`ghcr.io/sumithrawal/formlens`. To check a branch before it is merged (CD only publishes from main and `v*`
+tags), build it here and deploy without pulling:
+
+    docker build -t ghcr.io/sumithrawal/batchwatch:pr-check .
+    BATCHWATCH_SKIP_PULL=1 BATCHWATCH_TAG=pr-check scripts/deploy.sh
+
+Checked 2026-12-26 with the 2.64 GB image (CPU torch): healthy, migrations up to date, free disk 23 GB → 19 GB.

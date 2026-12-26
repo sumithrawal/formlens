@@ -172,4 +172,4 @@ digits came from Tesseract reading glyphs that really are ambiguous. On paper, t
 indistinguishable from a listed batch with a misread, and sending them to a person is the intended trade-off: the
 same rule catches 0.243 of positives only as "possible". Nothing was changed, nothing was tuned, and the eval was
 not re-run, so the matrix stands. The two strong ones are a risk note, not a fix: "strong" means "the batch we
-read is the listed batch", not "the printed batch is". See `docs/risk-notes.md`.
+read is the listed batch", not "the printed batch is". See `docs/risk.md`.

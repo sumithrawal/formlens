@@ -1,5 +1,8 @@
 # Intended use
 
+> This page covers the FormLens engine (R1-R15). BatchWatch, the application built on it, has its own intended
+> use: [docs/intended-use.md](../intended-use.md).
+
 > Validation-style documentation, not a GAMP 5 / Part 11 compliance claim.
 
 ## What FormLens is for

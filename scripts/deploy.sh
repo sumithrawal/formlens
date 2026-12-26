@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
 # Pull-based deploy on the box: fetch the newest image from ghcr.io, restart, migrate, check health.
 #   scripts/deploy.sh                 # deploy :latest
-#   FORMLENS_TAG=<sha> scripts/deploy.sh   # deploy (or roll back to) one exact commit
+#   BATCHWATCH_TAG=<sha> scripts/deploy.sh # deploy (or roll back to) one exact commit (FORMLENS_TAG still works)
+#   BATCHWATCH_SKIP_PULL=1 BATCHWATCH_TAG=<local tag> scripts/deploy.sh   # an image built on this box (pre-merge check)
 # Needs a one-time `docker login ghcr.io` (the package is private; see docs/ci-cd.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-export FORMLENS_TAG="${FORMLENS_TAG:-latest}"
+export BATCHWATCH_TAG="${BATCHWATCH_TAG:-${FORMLENS_TAG:-latest}}"
 compose=(docker compose --profile deploy)
 
-echo "== pull ghcr.io/sumithrawal/formlens:${FORMLENS_TAG}"
-"${compose[@]}" pull api
+if [ "${BATCHWATCH_SKIP_PULL:-0}" = "1" ]; then
+  echo "== skip pull: using the local image ghcr.io/sumithrawal/batchwatch:${BATCHWATCH_TAG}"
+else
+  echo "== pull ghcr.io/sumithrawal/batchwatch:${BATCHWATCH_TAG}"
+  "${compose[@]}" pull api
+fi
 
 echo "== start db + api"
 "${compose[@]}" up -d

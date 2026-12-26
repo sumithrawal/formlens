@@ -1,4 +1,10 @@
-# FormLens
+# BatchWatch
+
+BatchWatch (v1.0.0) checks household medicine purchases against India's NSQ / spurious lists. Its extraction
+engine is the FormLens cascade below; the Python package stays `app/`, the repository stays `formlens`, and the
+image is `ghcr.io/sumithrawal/batchwatch` (`docs/ci-cd.md`). Release notes: `CHANGELOG.md`.
+
+## FormLens engine
 
 Photo of a form → proposed template → human review → validated entries in Postgres.
 Run: `docker compose up -d`, `uvicorn app.main:app --reload`; test: `.venv/bin/pytest -q`
@@ -102,4 +108,4 @@ a person. Design and source research: `docs/alerts.md`.
   run that meets the rule written in the doc; never promote on synthetic/generated. Torch: `requirements-torch.txt`
   (CPU index, pinned). Tests use `tests/fixtures/photo_type/tiny/` only.
 - Stage 0 rejection is never silent: `POST /purchases` returns `status: needs_retake` (blur score + advice) and stores
-  nothing. `GET /matches` lists strong + possible by default (weak needs `tier=weak`). Risk notes: `docs/risk-notes.md`.
+  nothing. `GET /matches` lists strong + possible by default (weak needs `tier=weak`). Risk notes: `docs/risk.md`.

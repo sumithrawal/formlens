@@ -67,3 +67,83 @@ Source: `docs/validation/requirements.yaml` (this file is generated from it). *f
 *function*. The form-extraction-review skill never marks a low-confidence field final, never records a review without a person's name, and explains why each open field needs review. Its five eval cases have a deterministic grader.
 
 **Status:** Grader and reference answers tested in CI. Run manually once (2026-12-25) by a fresh agent that saw only SKILL.md, the examples and the case inputs: 5 of 5 cases pass. One run of 5 cases is weak evidence; it is not repeated in CI.
+
+## R16: Alert lists load idempotently and rejected rows stay visible
+
+*function*. Loading the same list twice adds nothing; a row that cannot be parsed is rejected into the run report with its raw cells, never dropped silently; a file in the wrong format for its source is refused.
+
+Metric / gate: alert parsing [real]: PDF batch also on portal 0.996 [0.993-0.999] (n=1,645); batch present 0.995 (n=9,537)
+
+## R17: One normaliser for batches, products and dates, on both sides
+
+*function*. Alert rows and purchases get their batch, product and date keys from the same functions (app/alerts/normalise.py); O/0 and I/1 are not folded (OCR confusions are left to the matcher).
+
+Metric / gate: none beyond the tests
+
+## R18: Regulator sites are fetched politely; no regulator content is committed
+
+*function*. The fetcher waits between requests, caches what it fetched, retries server errors with backoff and stops on a refusal. Downloaded lists stay in git-ignored data/alerts/; tests and CI use a synthetic list.
+
+Metric / gate: CI gate runs only on tests/fixtures/batchwatch/alerts.jsonl (147 synthetic rows)
+
+## R19: No patient or doctor names are stored
+
+*function*. purchases has no name column; labelled name lines above a bill's items table are blacked out before the page is stored; only the redacted page is kept, never the upload. Known gap: unlabelled or misread names.
+
+Metric / gate: none (real-bill check pending, docs/privacy.md)
+
+## R20: A QR code is read, never followed
+
+*function*. Schedule H2 QR fields are parsed; a URL in a QR code is stored and never fetched, and the purchases code has no HTTP client.
+
+Metric / gate: none beyond the tests
+
+## R21: An unreadable photo is never silent
+
+*function*. When Stage 0 rejects a photo (and no QR was decoded), POST /purchases answers status needs_retake with the blur score, the threshold and what to do, and stores nothing and matches nothing.
+
+Metric / gate: end-to-end [planted]: needs retake 0.620 [0.559-0.679] of positives (n=300); counted, not silent
+
+## R22: The matcher proposes tiers and never confirms
+
+*function*. strong = exact batch + similar product; possible = one cheap OCR edit (max_cost 0.25) + similar product, or exact batch + unclear product; weak = exact batch + clearly different product. A near batch is never strong. The matcher writes proposals only.
+
+Metric / gate: matching [planted, test]: recall strong+possible 0.916 [0.907-0.925] (n=3,612), false alarms 0.09 per 100 (n=8,014)
+
+## R23: Past purchases are re-checked when a new list arrives
+
+*function*. The matcher runs in both directions (new purchases against all alerts; new alerts against all purchases), from a watermark, idempotently, keeping earlier decisions.
+
+Metric / gate: freshness: our delay [real] median 0.31 days, 100% re-checked (n=9,537)
+
+## R24: A person decides, on the record, and is told what not to do
+
+*function*. A decision needs an actor and a reason; every proposal and decision is an append-only match_events row with an evidence snapshot (UPDATE/DELETE blocked); every message carries the sentence "Don't stop a prescribed medicine on your own; show this to your pharmacist or doctor." The actor is self-declared (no login).
+
+Metric / gate: none beyond the tests
+
+## R25: Every number has one data tag and an interval
+
+*function*. Metrics carry exactly one data tag (real, planted, synthetic, generated; mixing raises) and a fixed-seed 95% bootstrap interval with n; empty matrix cells say pending or skipped with the command that fills them.
+
+Metric / gate: none beyond the tests
+
+## R26: Matching and the end-to-end path do not regress (CI gate)
+
+*function*. CI replays the planted matching set and a rendered end-to-end set on the synthetic list and fails if strong+possible recall drops more than 0.05, false alarms rise more than 1.0 per 100, or silently missed rises more than 0.05 against reports/baseline.json["batchwatch"].
+
+Metric / gate: CI job eval-gate, step BatchWatch gate (scripts/bw_gate.py); tolerance in docs/ci-cd.md
+
+## R27: The photo-type classifier decides nothing until promoted on real photos
+
+*function*. With only a candidate model the declared type is used and the guess is logged (shadow mode); a missing or broken model never blocks an upload; a champion routes, and asks the user (needs_user_label, nothing stored) for "other", low confidence or a contradicted declared type. Splits never share a group.
+
+Metric / gate: promotion rule in docs/photo-type.md (beat B by 0.03 macro F1 on real photos); photo-type [synthetic] macro F1 1.000 (n=80), candidate only
+
+## R28: Real-photo performance is measured before it is relied on (performance target)
+
+*performance*. Purchase reading, end-to-end outcomes (silently missed above all) and photo type are measured on labelled real photos, tagged real, with intervals.
+
+Metric / gate: matrix rows tagged real: purchase reading, end-to-end, photo-type
+
+**Status:** NOT MEASURED. No labelled real photos yet; every real-photo row in the matrix says pending with its command. Planted end-to-end silently missed is 0.063 [0.038-0.091] (n=300), on drawn images.

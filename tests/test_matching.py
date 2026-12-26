@@ -253,3 +253,24 @@ def test_new_purchase_upload_runs_the_matcher(fresh_db_url, tmp_path, monkeypatc
     finally:
         main.app.dependency_overrides.clear()
     assert r.status_code == 200 and r.json()["matching"]["possible"] == 1
+
+
+def test_demo_runs_on_synthetic_data_and_leaves_the_real_tables_alone(fresh_db_url):
+    import psycopg
+
+    from scripts import build_planted_set as planted
+    from scripts import demo
+    lines: list[str] = []
+    with psycopg.connect(fresh_db_url) as conn:
+        try:
+            res = demo.run(conn, out=lines.append)
+        finally:
+            conn.rollback()
+            planted.drop(conn, demo.SCHEMA)
+            conn.commit()
+        for t in ("quality_alerts", "purchases", "matches", "match_events"):
+            assert conn.execute(f"SELECT count(*) FROM public.{t}").fetchone()[0] == 0     # noqa: S608
+    assert res["match"]["status"] == "confirmed"
+    assert [e["action"] for e in res["match"]["events"]] == ["proposed", "confirmed"]
+    assert "Don't stop a prescribed medicine on your own" in res["match"]["message"]
+    assert any(x.startswith("4. Confirmed") for x in lines)
