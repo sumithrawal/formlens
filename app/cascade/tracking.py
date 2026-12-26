@@ -63,14 +63,14 @@ def common_params(split: str, model: str | None = None, stage2_threshold: float 
 class Tracker:
     """Parent run + nested children. Disabled (all no-ops) with enabled=False, e.g. --no-mlflow."""
 
-    def __init__(self, script: str, enabled: bool = True) -> None:
+    def __init__(self, script: str, enabled: bool = True, experiment: str = EXPERIMENT) -> None:
         self.script, self.enabled = script, enabled
         self.mlflow = None
         if enabled:
             os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
             import mlflow
             mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", DEFAULT_URI))
-            mlflow.set_experiment(EXPERIMENT)
+            mlflow.set_experiment(experiment)   # BatchWatch logs to its own experiment
             self.mlflow = mlflow
 
     @contextmanager

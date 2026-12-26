@@ -1,9 +1,11 @@
 # FormLens API image. Built and pushed to ghcr.io by .github/workflows/cd.yml on every push to main.
 FROM python:3.12-slim
 
-# Tesseract is Stage 1's OCR engine; curl is only for the container health check.
+# Tesseract is Stage 1's OCR engine; libzbar is pyzbar's QR fallback (libzbar0t64 on Debian trixie, libzbar0 before);
+# curl is only for the container health check.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tesseract-ocr curl \
+ && (apt-get install -y --no-install-recommends libzbar0t64 || apt-get install -y --no-install-recommends libzbar0) \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

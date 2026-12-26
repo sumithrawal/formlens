@@ -14,6 +14,8 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+    # Come back after a reboot (the box stops at 20:00 UTC) or a crash; a manual `docker compose stop` stays stopped.
+    restart: unless-stopped
 
   # The API from ghcr.io (built by .github/workflows/cd.yml). Only in the "deploy" profile, so
   # `docker compose up -d` for development still starts just the database. Used by scripts/deploy.sh.

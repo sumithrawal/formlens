@@ -17,7 +17,7 @@ runs:
     # Stage 1's OCR engine. ubuntu-24.04 ships Tesseract 5.3.4, the same version that recorded the baseline.
     - name: Install Tesseract
       shell: bash
-      run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr && tesseract --version | head -1
+      run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr libzbar0t64 && tesseract --version | head -1
 
     # Exact versions from constraints.txt, so CI runs the same OpenCV / numpy as the dev box.
     - name: Install Python dependencies

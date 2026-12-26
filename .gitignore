@@ -17,3 +17,8 @@ mlflow-ci.db
 mlruns/
 mlartifacts/
 data/alerts/
+# BatchWatch purchases: real photos and their labels stay on this box (people's medicines).
+data/photos/
+data/labels/
+data/photos_synthetic/
+reports/purchases/

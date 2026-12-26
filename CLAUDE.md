@@ -65,3 +65,11 @@ a person. Design and source research: `docs/alerts.md`.
 - Normalisation of batches and dates lives only in `app/alerts/normalise.py`; parsers in `app/alerts/sources.py`.
 - Regulator content needs permission to reproduce: never commit downloaded lists; fixtures are synthetic.
 - Monthly timer `deploy/systemd/batchwatch-alerts.timer` is not enabled; ask before installing it.
+- Purchases (Phase 9, `docs/purchases.md`): migration 005 `purchases` (one row per medicine; no patient/doctor columns),
+  `app/purchases/` (QR first via `qr.py`, never fetch a QR URL; Stage 0 photo steps in `app/cascade/preprocess.py`
+  switched in `cascade.yaml` `purchases:`; bills redacted before storing or Stage 2). Batch/product/date normalisation
+  for purchases also comes only from `app/alerts/normalise.py`. API `POST /purchases`, `GET /purchases/{id}`.
+  Stage 2 for purchases is off (`vision_model: null`); confidences are uncalibrated, so nothing is machine-accepted.
+  Real photos `data/photos/` + labels `data/labels/` stay on the box (git-ignored); label with
+  `python -m scripts.label_purchases`, eval `python -m scripts.run_purchase_eval [--synthetic] [--templates]`
+  (MLflow `batchwatch-purchases`). Tests use generated fixtures only (`scripts/synth_purchases.py`).

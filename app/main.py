@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from .db import get_conn
 from .extractor import get_extractor
 from .preprocess import BadImage, clean_image
+from .purchases.api import router as purchases_router
 from .review import router as review_router
 from .validation import check_field_definitions, validate_answers
 
@@ -22,6 +23,7 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 app = FastAPI(title="FormLens", version="0.1.0")
 app.include_router(review_router)   # cascade: /documents (app/review.py)
+app.include_router(purchases_router)   # BatchWatch: /purchases (app/purchases/api.py)
 
 
 # ---------- request models ----------

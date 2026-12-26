@@ -12,6 +12,7 @@ psycopg-binary==3.3.10
 psycopg==3.3.10
 pydantic==2.14.4
 pymupdf==2.3
+pyzbar==0.1.9
 pytesseract==0.3.13
 pytest==9.2.0
 python-dotenv==1.2.4

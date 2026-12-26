@@ -204,3 +204,28 @@ def parse_alert_month(raw: str | None) -> date | None:
     s = _clean(raw).lower()
     m = re.search(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*" + _SEP + r"(\d{4})\b", s)
     return date(int(m[2]), _MONTHS[m[1]], 1) if m else None
+
+
+def parse_gs1_date(raw: str | None) -> ParsedDate:
+    """A GS1 date element (AI 11 production, AI 17 expiry): YYMMDD. Day 00 means "the month".
+
+    Separate from parse_month on purpose: six bare digits are only a date when a GS1 code says
+    so (on a label, "270531" could be a batch number).
+    """
+    s = _clean(raw)
+    m = re.fullmatch(r"(\d{2})(\d{2})(\d{2})", s)
+    if not m:
+        return ParsedDate(None, "unparsed")
+    return _ok(2000 + int(m[1]), int(m[2]), int(m[3]) or 1, "gs1_yymmdd")
+
+
+def parse_bill_date(raw: str | None) -> ParsedDate:
+    """A purchase date printed on an Indian bill: day first (05/11/2026 = 5 Nov 2026).
+
+    parse_month refuses 05/11/2026 as ambiguous, which is right for alert lists (month-precision
+    dates typed as full dates); a bill's date is a real calendar day, printed day first.
+    """
+    s = re.sub(r"\s+", "", _clean(raw))
+    if m := re.fullmatch(r"(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4}|\d{2})", s):
+        return _ok(_year(m[3]), int(m[2]), int(m[1]), "bill_dd_mm_yyyy")
+    return parse_month(raw)
