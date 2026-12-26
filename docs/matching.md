@@ -120,9 +120,29 @@ False alarms by negative kind on test (confusion):
 - The confusion cost separates the two cases: a likely misread costs 0.25, the next batch costs 1.
 - Trigram stays where it is good: product names.
 
-**Open question for you:** two cheap swaps (≤ 0.5) recover the ocr_swap2 cases (+8 points recall) at the same
-measured false-alarm rate. The spec's tier says "one cheap batch edit", so 0.25 is configured. Change
-`matching.max_cost` to 0.5 if you agree.
+**Two swaps (follow-up, 2026-12-26).** Phase 10 had no negative two cheap swaps from a listed batch, so 0.5 looked
+free. The planted set now has one (`hard_2swap`: the same product, a batch two swaps from the listed one, on no
+list and not one swap from any listed batch; its own random stream, so the other rows are unchanged). Same
+rule, thresholds on validation, test scored once:
+
+| setting (test) | recall strong+possible | false alarms /100 negatives | of which hard_2swap flagged | queue items /100 purchases |
+|---|---:|---:|---:|---:|
+| max_cost 0.25 (kept) | 0.916 | 0.09 | 0.0% | 36.3 |
+| max_cost 0.5 | 0.999 | 21.65 | 99.4% | 58.5 |
+
+- A batch two confusable characters from a listed one is, to the matcher, the same as a double OCR misread of
+  it: 0.5 flags nearly every one. How many such batches real purchases hold is unknown.
+- If 0.5 is ever chosen, a two-swap match can only be "possible": `tier()` gives "strong" only to the exact
+  listed batch (`test_two_swap_match_is_possible_at_most`).
+- Ties are now broken by the default review queue (strong + possible), not by all proposed matches. That moved
+  `product_different` from 0.2 to 0.3 on validation: same recall, and test false alarms fell from 0.64 to 0.11 per
+  100 of the Phase 10 negatives (fewer "same number, other product" cases land in possible; they are weak).
+- The headline false-alarm rate (0.09) is lower than Phase 10's partly because the 3,502 new negatives add to
+  the denominator and never fire at 0.25. Compare per kind: `reports/matching/`.
+
+**The default queue.** `GET /matches?status=pending` lists strong and possible only; weak needs `tier=weak`.
+On the planted test (0.25): 46.3 proposed matches per 100 purchases, 36.3 in the default queue. The planted set
+is half positives, so these are not real-world review loads; they show the share weak takes (about a fifth).
 
 **Leading zeros** (`batch_norm` drops them because the portal stores some batches as numbers):
 - On the real lists, dropping zeros joins 31 batch groups.

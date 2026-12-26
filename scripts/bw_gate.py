@@ -12,7 +12,9 @@ a change in code or dependencies, and the gate asks whether that change made thi
 Fails (exit 1) when, against reports/baseline.json["batchwatch"]:
   recall (strong+possible) drops by more than tolerance.recall_drop, or
   false alarms per 100 clean purchases rise by more than tolerance.fa_rise_per_100,
-for either the planted matching set or the end-to-end set. Why these tolerances: docs/ci-cd.md.
+for either the planted matching set or the end-to-end set, or (end-to-end only) the silently missed share of
+positives (read, stored, no strong/possible match, nothing said) rises by more than
+tolerance.silent_miss_rise. Why these tolerances: docs/ci-cd.md.
 Uses two throwaway schemas (bw_ci, bw_ci_e2e), dropped afterwards.
 """
 from __future__ import annotations
@@ -36,8 +38,9 @@ BASELINE = Path("reports/baseline.json")
 OUT = Path("reports/ci/batchwatch_gate")
 SEED = 10
 E2E_GROUPS = 40          # alert groups of the test split rendered (about 100 items on about 70 images)
-TOLERANCE = {"recall_drop": 0.05, "fa_rise_per_100": 1.0}
+TOLERANCE = {"recall_drop": 0.05, "fa_rise_per_100": 1.0, "silent_miss_rise": 0.05}
 GATED = ("recall_strong_possible", "false_alarms_per_100")
+GATED_E2E = (*GATED, "silently_missed")      # the safety number: told nothing, and the batch was listed
 
 
 def planted_matching(conn: psycopg.Connection, schema: str = "bw_ci") -> dict:
@@ -79,13 +82,15 @@ def gate(current: dict, baseline: dict | None) -> list[str]:
     fails = []
     for part in ("matching", "end_to_end"):
         cur, base = current[part], baseline.get(part, {})
-        for k in GATED:
+        for k in (GATED_E2E if part == "end_to_end" else GATED):
             if k not in base or cur[k]["value"] is None:
                 fails.append(f"{part}.{k}: missing ({'baseline' if k not in base else 'current'})")
                 continue
             c, b = cur[k]["value"], base[k]["value"]
             if k.startswith("recall") and c < b - tol["recall_drop"] - 1e-9:
                 fails.append(f"{part}.{k} dropped {b:.3f} -> {c:.3f} (tolerance {tol['recall_drop']})")
+            if k == "silently_missed" and c > b + tol.get("silent_miss_rise", TOLERANCE["silent_miss_rise"]) + 1e-9:
+                fails.append(f"{part}.{k} rose {b:.3f} -> {c:.3f} (tolerance {tol.get('silent_miss_rise')})")
             if k == "false_alarms_per_100" and c * 100 > b * 100 + tol["fa_rise_per_100"] + 1e-9:
                 fails.append(f"{part}.{k} rose {b * 100:.2f} -> {c * 100:.2f} per 100 (tolerance {tol['fa_rise_per_100']})")
     return fails
@@ -102,9 +107,10 @@ def markdown(current: dict, baseline: dict | None, fails: list[str]) -> str:
             bv = b.get(part, {}).get(k, {}).get("value")
             s = 100 if k.startswith("false") else 1
             f = [("–" if x is None else f"{x * s:.3f}") for x in (bv, v["value"], v["lo"], v["hi"])]
-            out.append(f"| {part} | {k}{' (gated)' if k in GATED else ''} | {f[0]} | {f[1]} [{f[2]}–{f[3]}] ({v['n']}) |")
+            gated = k in (GATED_E2E if part == "end_to_end" else GATED)
+            out.append(f"| {part} | {k}{' (gated)' if gated else ''} | {f[0]} | {f[1]} [{f[2]}–{f[3]}] ({v['n']}) |")
     m = current["end_to_end_misses"]
-    out += ["", "End-to-end misses: " + ", ".join(f"{k}: {v}" for k, v in m.items()), "",
+    out += ["", "End-to-end silently missed, by where: " + ", ".join(f"{k}: {v}" for k, v in m.items()), "",
             f"Tolerance: {json.dumps(b.get('tolerance', TOLERANCE))} (docs/ci-cd.md)", "",
             "**Gate: PASS**" if not fails else "**Gate: FAIL**\n\n" + "\n".join(f"- {f}" for f in fails)]
     return "\n".join(out) + "\n"
@@ -115,8 +121,8 @@ def run_all(conn: psycopg.Connection) -> tuple[dict, dict]:
     res = e2e.run(conn, seed=SEED, groups=E2E_GROUPS, split="test", workers=2, alerts_fixture=FIXTURE, schema="bw_ci_e2e")
     a = res["by_type"]["all"]
     current = {"matching": flat(match_rates),
-               "end_to_end": flat({k: a[k] for k in ("recall_strong", "recall_strong_possible", "recall_any",
-                                                    "false_alarms_per_100")}),
+               "end_to_end": flat({k: a[k] for k in ("silently_missed", "needs_retake", "caught", "recall_strong",
+                                                    "recall_strong_possible", "recall_any", "false_alarms_per_100")}),
                "end_to_end_misses": {k: a["misses"].get(k, 0) for k in e2e.MISS_KINDS},
                "end_to_end_images": a["images"], "seed": SEED, "e2e_groups": E2E_GROUPS, "fixture": str(FIXTURE)}
     return current, {"match_rates": match_rates, "e2e": res}

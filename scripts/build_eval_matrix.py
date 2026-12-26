@@ -190,8 +190,11 @@ BW_EXPECTED = [  # (bw_row, data tag, command that fills it, why it may be empty
       for tag, cmd, why in (("planted", "python -m scripts.run_e2e_eval", "pending"),
                             ("real", f"{LABEL} && python -m scripts.run_e2e_eval --photos data/photos",
                              "pending: no real data"))],
-    ("freshness", "real", "python -m scripts.run_matcher --direction alerts && python -m scripts.run_alert_evals",
+    ("freshness: our delay", "real",
+     "python -m scripts.run_matcher --direction alerts && python -m scripts.run_alert_evals",
      "pending: no alerts-direction re-check yet"),
+    ("freshness: regulator lag", "real", "python -m scripts.fetch_alerts && python -m scripts.load_alerts && "
+     "python -m scripts.run_alert_evals", "pending: no alert list loaded"),
     ("photo-type", "real", "Phase 9b (photo-type classifier) is not built yet", "pending 9b"),
 ]
 
@@ -225,7 +228,11 @@ def bw_cells(found: dict) -> list[dict]:
     """One dict per matrix row (expected rows first, then any other logged row), long-form metrics included."""
     from app.evals.rows import METRIC_LABELS
     seen, out = set(), []
-    order = BW_EXPECTED + [(r, t, "", "") for (r, t) in sorted(found) if (r, t) not in {(a, b) for a, b, *_ in BW_EXPECTED}]
+    from app.evals.rows import ROW_ORDER
+    known = {(a, b) for a, b, *_ in BW_EXPECTED}
+    extra = sorted(((r, t) for (r, t) in found if (r, t) not in known and r in ROW_ORDER),   # retired rows stay out
+                   key=lambda x: (ROW_ORDER.index(x[0]), x[1]))
+    order = BW_EXPECTED + [(r, t, "", "") for r, t in extra]
     for row, tag, cmd, why in order:
         if (row, tag) in seen:
             continue
@@ -280,6 +287,12 @@ def bw_markdown(cells: list[dict]) -> str:
             "perspective, glare, JPEG), then Stage 0 → OCR → purchases → matcher. Drawn text: an upper bound for photos.",
             "- false alarms /100 clean: strong or possible matches on purchases that are on no list, per 100 such "
             "purchases. Recall counts a positive once, at its best tier.",
+            "- end-to-end outcomes: every positive is caught (strong/possible, in the default queue), needs retake "
+            "(Stage 0 rejected the photo and POST /purchases said so) or SILENTLY MISSED (read, stored, nothing said: "
+            "the safety number). Weak-only matches count as silently missed: the default queue leaves weak out.",
+            "- freshness: our delay = fetch → our re-check of past purchases (per alert row); regulator lag = alert "
+            "month → the first fetch that saw it (per month; an upper bound, the lists carry no publication date; "
+            "months from the first backfill left out except its newest).",
             "- Cost is 0 everywhere: Stage 2 (paid vision) is off for purchases. Latency: median per item (reading: "
             "per upload; matching: matcher seconds per purchase).",
             "- Run ids per cell: the CSV.", ""]

@@ -17,6 +17,9 @@ of one alert never straddle validation and test):
   hard_edit       the same product, a batch one ordinary edit away (e.g. the next batch off the line),
                   not on any list: must NOT be strong/possible
   other_product   the listed batch number on an unrelated product (makers reuse numbers): weak at most
+  hard_2swap      the same product, a batch TWO cheap swaps (0/O, 1/I, 5/S, 8/B, 2/Z, 6/G) from the listed
+                  one, itself on no list and not one swap from any listed batch: what max_cost 0.5 risks
+                  calling "possible". Drawn from its own random stream, so every other row is as in Phase 10.
   easy            a listed product with a fresh batch number nowhere near any list entry
 """
 from __future__ import annotations
@@ -127,6 +130,7 @@ def plan(conn: psycopg.Connection, seed: int = 10, max_groups: int | None = None
     """The planted purchases (dicts) from the quality_alerts on the search_path. With only_split, groups of the
     other split are skipped and max_groups counts groups of this split only (the e2e eval renders test only)."""
     rng = random.Random(seed)
+    rng2 = random.Random(seed * 1000 + 2)               # hard_2swap only: keeps the Phase 10 rows identical
     rows = conn.execute("""SELECT id, product_raw, product_norm, brand_raw, batch_raw, batch_norm, exp_date, source
                            FROM quality_alerts WHERE batch_norm IS NOT NULL AND length(batch_norm) >= 4
                            ORDER BY id""").fetchall()
@@ -191,6 +195,13 @@ def plan(conn: psycopg.Connection, seed: int = 10, max_groups: int | None = None
                 op_raw, op_norm, _ = rng.choice(all_products)
                 if not (words & set(product_key(op_norm).split())):
                     add(split, "other_product", None, rid, [], op_raw, None, batch_raw, None)
+                    break
+        if gi % 2 == 1:                                   # hard negative: same product, two cheap swaps away
+            for _ in range(10):
+                k = ocr_swap(batch_raw, rng2, 2)
+                kn = batch_norm(k) if k else None
+                if kn and kn not in alert_keys and not (cheap_variants(kn, 1) & alert_keys):
+                    add(split, "hard_2swap", None, rid, [], product_raw, None, k, exp_date)
                     break
         for _ in range(5):                                # easy negative
             k = fresh_batch(rng, batch_raw)

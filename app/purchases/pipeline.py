@@ -77,6 +77,13 @@ class PurchaseRead:
     cost_inr: float = 0.0
     latency_ms: int = 0
     redacted_png: bytes | None = None                # what gets stored (never the original)
+    # Set when Stage 0 cannot read the photo (and no QR code was decoded): the API answers needs_retake
+    # with this reason and stores nothing. A rejected photo is never turned into a silent "no match".
+    needs_retake: dict[str, Any] | None = None
+
+
+RETAKE_ADVICE = ("The photo is too blurry to read the batch number. Hold the phone steady (rest your elbows), "
+                 "fill the frame with the printed batch and expiry, use even light without glare, and take it again.")
 
 
 def load_purchase_config(path: str | Path = DEFAULT_PATH) -> dict[str, Any]:
@@ -218,7 +225,11 @@ def read_photo(data: bytes, input_type: str, cfg: dict[str, Any], *, vision: Vis
     qr_items = _qr_reads(code)
     gray, cost = prep.gray, 0.0
     if not prep.readable and not qr_items:
-        res.rows = [{**_row({}, {}, input_type), "read_path": "manual"}]
+        thr = float(cfg.get("blur_threshold", 100.0))
+        res.needs_retake = {"reason": "blur", "blur_score": round(float(prep.blur_score), 1), "blur_threshold": thr,
+                            "advice": RETAKE_ADVICE}
+        res.latency_ms = int((time.perf_counter() - t0) * 1000)
+        return res
     elif input_type == "bill":
         lines = rt.ocr_lines(gray) if prep.readable else []
         header, items, table_y = rt.read_bill(lines)

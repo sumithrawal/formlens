@@ -1,6 +1,7 @@
 """Phase 11: data tags (mixing raises), bootstrap intervals, the e2e harness, the CI gate, the matrix.
 Synthetic data only: the fixture alert list is invented (scripts/make_bw_fixture.py)."""
 import random
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -96,16 +97,19 @@ def _case(read_norm, matches, truth=(7,), rejected=False):
     ("8NG022", {1: [(7, "possible")]}, None),                     # misread, absorbed by the matcher
     (None, {}, "not read: no batch found"),
     ("QQ999", {}, "misread beyond matcher"),
-    ("BNG022", {1: [(7, "weak")]}, "product mismatch"),           # batch reached, product kept it below possible
+    ("BNG022", {}, "product mismatch"),                           # batch reached, product kept it from proposing
+    ("BNG022", {1: [(7, "weak")]}, "weak only"),                  # proposed, but not in the default queue
 ])
 def test_miss_is_put_where_it_happened(read, matches, miss):
     pos = _case(read, matches)[0]
     assert pos.get("miss") == miss
+    assert pos["outcome"] == ("caught" if miss is None else "silently_missed")
 
 
 def test_stage0_rejection_and_false_alarms_are_counted():
     items = _case(None, {2: [(9, "strong")]}, rejected=True)
-    assert items[0]["miss"] == "not read: Stage 0 rejected" and items[0]["readable_without_blur_check"] is False
+    assert items[0]["outcome"] == "needs_retake" and "miss" not in items[0]
+    assert items[0]["readable_without_blur_check"] is False
     assert items[1]["false_alarm"] is True                         # a clean purchase with a strong match
 
 
@@ -117,16 +121,17 @@ def test_e2e_end_to_end_on_the_fixture(fresh_db_url):
     a = res["by_type"]["all"]
     assert res["data_tag"] == "synthetic" and res["cost_inr"] == 0.0
     assert a["positives"] == res["kinds"]["positive"] == 3
-    found = sum(1 for x in res["_items"] if x["kind"] == "positive" and x["best"] >= 2)
-    assert found + sum(a["misses"].values()) == 3
-    assert set(a["misses"]) <= set(e2e.MISS_KINDS)
+    out = Counter(x["outcome"] for x in res["_items"] if x["kind"] == "positive")
+    assert sum(out.values()) == 3 and set(out) <= set(e2e.OUTCOMES)
+    assert sum(a["misses"].values()) == out["silently_missed"] and set(a["misses"]) <= set(e2e.MISS_KINDS)
+    assert np.isclose(a["caught"].value + a["needs_retake"].value + a["silently_missed"].value, 1.0)
     assert a["recall_strong_possible"].n == 3 and a["false_alarms_per_100"].n == a["clean"]
 
 
 # ---------- the gate ----------
-def _cur(recall, fa):
+def _cur(recall, fa, silent=0.1):
     part = {"recall_strong_possible": {"value": recall}, "false_alarms_per_100": {"value": fa}}
-    return {"matching": part, "end_to_end": part}
+    return {"matching": part, "end_to_end": {**part, "silently_missed": {"value": silent}}}
 
 
 def test_gate_passes_on_the_baseline_and_within_tolerance():
@@ -139,6 +144,8 @@ def test_gate_fails_on_recall_drop_or_false_alarm_rise():
     base = {**_cur(0.9, 0.01), "tolerance": {"recall_drop": 0.05, "fa_rise_per_100": 1.0}}
     assert any("dropped" in f for f in bw_gate.gate(_cur(0.84, 0.01), base))
     assert any("rose" in f for f in bw_gate.gate(_cur(0.9, 0.025), base))
+    assert any("silently_missed rose" in f for f in bw_gate.gate(_cur(0.9, 0.01, silent=0.16), base))
+    assert bw_gate.gate(_cur(0.9, 0.01, silent=0.14), base) == []
     assert bw_gate.gate(_cur(0.9, 0.01), None)                    # no baseline: fail, create one on purpose
 
 
@@ -146,8 +153,8 @@ def test_committed_baseline_has_the_batchwatch_gate():
     import json
     b = json.loads(Path("reports/baseline.json").read_text())["batchwatch"]
     assert b["tolerance"] == bw_gate.TOLERANCE
-    for part in ("matching", "end_to_end"):
-        assert all(b[part][k]["value"] is not None for k in bw_gate.GATED)
+    assert all(b["matching"][k]["value"] is not None for k in bw_gate.GATED)
+    assert all(b["end_to_end"][k]["value"] is not None for k in bw_gate.GATED_E2E)
 
 
 # ---------- the matrix ----------
@@ -172,19 +179,61 @@ def test_matrix_formats_a_measured_row_with_interval_and_n():
 
 
 # ---------- freshness ----------
-def test_freshness_from_matcher_runs(fresh_db_url):
-    from scripts.run_alert_evals import freshness_row
+def test_freshness_is_split_into_our_delay_and_regulator_lag(fresh_db_url):
+    from scripts.run_alert_evals import freshness_rows
     t0 = datetime(2026, 12, 1, tzinfo=timezone.utc)
     with psycopg.connect(fresh_db_url) as conn:
-        assert freshness_row(conn) is None                         # no re-check yet: pending
-        for i, b in enumerate(["AB1234", "CD5678"]):
+        for i, (b, month) in enumerate([("AB1234", "2026-10-01"), ("CD5678", "2026-11-01")]):
             conn.execute("""INSERT INTO quality_alerts (kind, product_raw, product_norm, batch_raw, batch_norm, source,
                                 alert_month, fetched_at, raw_sha256) VALUES ('nsq', 'X Tablets', 'X TABLETS', %s, %s,
-                                'cdsco_portal', '2026-11-01', %s, 'fixture')""", (b, b, t0 + timedelta(days=i)))
+                                'cdsco_portal', %s, %s, 'fixture')""", (b, b, month, t0 + timedelta(hours=i)))
+        conn.execute("""INSERT INTO quality_alerts (kind, product_raw, product_norm, batch_raw, batch_norm, source,
+                            alert_month, fetched_at, raw_sha256) VALUES ('nsq', 'X Tablets', 'X TABLETS', 'EF9012',
+                            'EF9012', 'cdsco_portal', '2026-12-01', %s, 'fixture')""",
+                     (datetime(2027, 1, 20, tzinfo=timezone.utc),))
+        rows = {r.bw_row: r for r in freshness_rows(conn)}
+        assert set(rows) == {"freshness: regulator lag"}                # no re-check yet: our delay is pending
         hi = conn.execute("SELECT max(id) FROM quality_alerts").fetchone()[0]
         conn.execute("INSERT INTO matcher_runs (direction, watermark_from, watermark, settings, finished_at) "
-                     "VALUES ('alerts', 0, %s, '{}', %s)", (hi, t0 + timedelta(days=3)))
-        row = freshness_row(conn)
-    assert row.data_tag == "real" and row.rates["rechecked"].value == 1.0
-    assert row.rates["days_fetch_to_recheck_median"].value == 2.5     # 3 and 2 days
-    assert np.isclose(row.rates["days_month_to_recheck_median"].value, 33.0)
+                     "VALUES ('alerts', 0, %s, '{}', %s)", (hi, datetime(2027, 1, 22, tzinfo=timezone.utc)))
+        rows = {r.bw_row: r for r in freshness_rows(conn)}
+    lag = rows["freshness: regulator lag"]
+    # October came in with the backfill (left out); November is the backfill's newest (30 days), December a
+    # regular fetch (19 days)
+    assert lag.params["months"] == "2026-11,2026-12" and lag.params["backfill_months_left_out"] == 1
+    assert lag.rates["regulator_lag_days_median"].n == 2
+    ours = rows["freshness: our delay"]
+    assert ours.data_tag == "real" and ours.rates["rechecked"].value == 1.0 and ours.rates["rechecked"].n == 3
+    assert np.isclose(ours.rates["days_fetch_to_recheck_median"].value, 52 - 1 / 24, atol=1e-3)   # 52 d, 52 d - 1 h, 2 d
+
+
+# ---------- a rejected photo is never silent ----------
+def test_blurry_upload_returns_needs_retake_and_stores_nothing(fresh_db_url, tmp_path, monkeypatch):
+    import cv2
+    from fastapi.testclient import TestClient
+    from psycopg.rows import dict_row
+
+    from app import main
+    from app.db import get_conn
+    from app.purchases import pipeline, store
+    monkeypatch.setattr(store, "STORE_DIR", tmp_path)
+    rng = random.Random(1)
+    img = rd.strip_image({"product": "Paracetamol Tablets IP 500 mg", "batch": "AB12345", "exp": date(2027, 5, 1)}, rng)
+    data = cv2.imencode(".jpg", cv2.GaussianBlur(img, (0, 0), 4))[1].tobytes()
+
+    def conn():
+        with psycopg.connect(fresh_db_url, row_factory=dict_row) as c:
+            yield c
+    main.app.dependency_overrides[get_conn] = conn
+    try:
+        r = TestClient(main.app).post("/purchases", files={"file": ("s.jpg", data)}, data={"input_type": "strip"})
+    finally:
+        main.app.dependency_overrides.clear()
+    body = r.json()
+    assert r.status_code == 200 and body["status"] == "needs_retake"
+    assert body["reason"]["reason"] == "blur" and body["reason"]["blur_score"] < body["reason"]["blur_threshold"]
+    assert body["reason"]["advice"] == pipeline.RETAKE_ADVICE and "ids" not in body
+    with psycopg.connect(fresh_db_url) as c:
+        assert c.execute("SELECT count(*) FROM purchases").fetchone()[0] == 0
+        assert c.execute("SELECT count(*) FROM matcher_runs").fetchone()[0] == 0
+    assert list(tmp_path.iterdir()) == []                             # no stored image either

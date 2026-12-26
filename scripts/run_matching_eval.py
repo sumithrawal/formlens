@@ -6,7 +6,8 @@
 Protocol: candidates and features are computed once (loose); every threshold setting is then a re-tiering.
 Thresholds are chosen on the VALIDATION split only, by one rule: highest recall at strong+possible with
 at most 1.0 false alarm (a strong/possible match on a purchase that is on no list) per 100 negative
-purchases; ties go to fewer review items. The TEST split is scored once, with the chosen settings.
+purchases; ties go to fewer items in the default review queue
+(strong + possible). The TEST split is scored once, with the chosen settings.
 Also measured: dropping leading zeros in batch_norm, and EXPLAIN ANALYZE of the candidate query on the
 real quality_alerts. MLflow experiment `batchwatch-matching`. Report: reports/matching/ (git-ignored).
 """
@@ -34,11 +35,15 @@ EXPERIMENT = "batchwatch-matching"
 REPORTS = Path("reports/matching")
 FA_LIMIT = 1.0                       # false alarms per 100 negative purchases allowed when choosing
 TIER_CODE = {"strong": 3, "possible": 2, "weak": 1, None: 0}
-NEGATIVE = ("hard_edit", "other_product", "easy")
+NEGATIVE = ("hard_edit", "hard_2swap", "other_product", "easy")
 GRID_PRODUCT = [(s, d) for s in (0.4, 0.5, 0.6, 0.7, 0.8) for d in (0.1, 0.2, 0.3) if d < s]
 # WHY only 0.25 for the chosen confusion setting: the tier rule is "possible = ONE cheap batch edit".
 # Two swaps (0.5) is reported as its own row, as an option, not chosen behind the rule's back.
-GRID = {"confusion": [{"max_cost": 0.25}], "confusion-2swaps": [{"max_cost": 0.5}],
+# Phase 10 follow-up: 0.5 (two swaps) is now a candidate for the chosen setting too, under the same rule, with
+# hard_2swap negatives planted to measure its cost. A two-swap match is "possible" at most, never "strong"
+# (tier(): strong needs an exact batch).
+GRID = {"confusion": [{"max_cost": 0.25}, {"max_cost": 0.5}], "confusion-1swap": [{"max_cost": 0.25}],
+        "confusion-2swaps": [{"max_cost": 0.5}],
         "trigram": [{"trgm_batch": round(t, 2)} for t in np.arange(0.3, 0.91, 0.05)]}
 
 
@@ -105,6 +110,9 @@ def metrics(A: Arrays, st: matcher.Settings, split: str) -> dict:
     out["false_alarms_per_100_neg"] = round(float((best_other[neg] >= 2).mean() * 100), 2)
     out["weak_on_negatives_per_100_neg"] = round(float(((best_other[neg] == 1)).mean() * 100), 2)
     out["review_items_per_100"] = round(float(items[in_split].sum() / in_split.sum() * 100), 2)
+    queue = np.zeros(n, dtype=int)                                    # GET /matches default: strong + possible
+    np.add.at(queue, A.pi, (t >= 2).astype(int))
+    out["queue_items_per_100"] = round(float(queue[in_split].sum() / in_split.sum() * 100), 2)
     out["by_damage"] = {d: {"n": int((pos & (A.damage == d)).sum()),
                             "strong_possible": round(float((best_truth[pos & (A.damage == d)] >= 2).mean()), 3),
                             "any": round(float((best_truth[pos & (A.damage == d)] >= 1).mean()), 3)}
@@ -141,7 +149,7 @@ def choose(A: Arrays, method: str) -> tuple[matcher.Settings, dict, list[dict]]:
         m = metrics(A, st, "validation")
         tried.append({"settings": asdict(st), **{k: v for k, v in m.items() if not isinstance(v, dict)}})
     ok = [x for x in tried if x["false_alarms_per_100_neg"] <= FA_LIMIT] or tried
-    best = max(ok, key=lambda x: (x["recall_strong_possible"], x["recall_any"], -x["review_items_per_100"]))
+    best = max(ok, key=lambda x: (x["recall_strong_possible"], x["recall_any"], -x["queue_items_per_100"]))
     st = matcher.Settings(**best["settings"])
     return st, metrics(A, st, "validation"), tried
 
@@ -208,7 +216,7 @@ def explain(conn: psycopg.Connection, batch: str) -> str:
 
 def table_md(rows: list[tuple[str, dict]]) -> str:
     cols = ["recall_strong", "recall_possible", "recall_weak", "recall_strong_possible", "recall_any",
-            "false_alarms_per_100_neg", "weak_on_negatives_per_100_neg", "review_items_per_100"]
+            "false_alarms_per_100_neg", "weak_on_negatives_per_100_neg", "review_items_per_100", "queue_items_per_100"]
     out = ["| method / split | " + " | ".join(cols) + " |", "|" + "---|" * (len(cols) + 1)]
     for name, m in rows:
         out.append(f"| {name} | " + " | ".join(str(m[c]) for c in cols) + " |")
@@ -230,7 +238,7 @@ def main() -> None:
             feats, truth = collect(conn)
             A = Arrays(feats, truth)
             chosen, val, grids = {}, {}, {}
-            for method in ("confusion", "confusion-2swaps", "trigram"):
+            for method in ("confusion", "confusion-1swap", "confusion-2swaps", "trigram"):
                 chosen[method], val[method], grids[method] = choose(A, method)
             test = {m: metrics(A, chosen[m], "test") for m in chosen}       # scored once
             # for the comparison: trigram at its best recall whatever the false alarms (validation-chosen too)
@@ -240,7 +248,7 @@ def main() -> None:
             test["trigram-max-recall"] = metrics(A, st_loose, "test")
             # pick the method on VALIDATION (same rule), then report its test numbers
             pick = max(("confusion", "trigram"), key=lambda m: (val[m]["false_alarms_per_100_neg"] <= FA_LIMIT,
-                                              val[m]["recall_strong_possible"], -val[m]["review_items_per_100"]))
+                                              val[m]["recall_strong_possible"], -val[m]["queue_items_per_100"]))
             # cross-check: the production code path (matcher.run) proposes what the vectorised tiering says
             t_run = time.time()
             run = matcher.run(conn, "purchases", chosen[pick], full=True)

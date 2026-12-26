@@ -20,12 +20,17 @@ the public tables are never written. Stage 2 stays off (cascade.yaml purchases.v
 Per item: the read row is aligned to the printed item by batch (confusion distance), then
   positive: best tier among matches to the alert rows it was planted from (truth)
   negative: any strong/possible match at all = a false alarm (also counted: OCR "ghost" rows that match)
-  a positive missed at strong/possible is put in one place:
-    not read: Stage 0 rejected   the blur check failed (the app asks for a new photo); such images are
-                                 also re-read once with the check off, to show what the threshold costs
+  every positive has one outcome:
+    caught            a strong or possible match to its alert: it reaches the default review queue
+    needs_retake      Stage 0 rejected the photo; POST /purchases answers needs_retake with the reason, so the
+                      user knows to take it again (these images are also re-read once with the check off,
+                      to show what the threshold costs)
+    silently_missed   read, stored, and no strong/possible match: the user is told nothing. The headline
+                      safety number. Where it was lost:
     not read: no batch found     OCR ran but no row with a batch lines up with the item
     misread beyond matcher   the batch read is not within the matcher's reach of the listed batch
     product mismatch         the batch reached the alert, the product score kept it below possible
+    weak only                matched only as weak, which GET /matches leaves out unless tier=weak
 Rates carry 95% bootstrap intervals over images (app/evals/stats.py). MLflow: batchwatch-e2e.
 """
 from __future__ import annotations
@@ -60,8 +65,9 @@ REPORTS = Path("reports/e2e")
 # print variations a real bill or strip has; OCR errors come from the OCR this time, not from planting
 PRINT_DAMAGES = ["clean", "clean", "punct", "brand", "no_expiry", "clean"]
 TIER = {"strong": 3, "possible": 2, "weak": 1}
-MISS_KINDS = ("not read: Stage 0 rejected", "not read: no batch found", "misread beyond matcher", "product mismatch",
-              "other")
+OUTCOMES = ("caught", "needs_retake", "silently_missed")
+# where a silently missed positive was lost (a needs_retake is not a miss: the user is told to take it again)
+MISS_KINDS = ("not read: no batch found", "misread beyond matcher", "product mismatch", "weak only", "other")
 
 
 # ---------- the set ----------
@@ -195,9 +201,9 @@ def score(images: list[dict], specs: list[dict], reads: dict[int, dict], matches
                 truth = set(s["truth"])
                 best = max([TIER[t] for a, t in got if a in truth], default=0)
                 out.update(best=best, wrong_alert=sum(1 for a, t in got if a not in truth and TIER[t] >= 2))
+                out["outcome"] = "caught" if best >= 2 else "needs_retake" if rd_["rejected"] else "silently_missed"
                 if best < 2:
                     if rd_["rejected"]:
-                        out["miss"] = "not read: Stage 0 rejected"
                         dj = align(rd_["diag"], want)[im["items"].index(i)]
                         dn = rd_["diag"][dj].get("batch_norm") if dj is not None else None
                         out["readable_without_blur_check"] = bool(dn) and reached(dn, [alert_norm[a] for a in truth], st)
@@ -205,6 +211,8 @@ def score(images: list[dict], specs: list[dict], reads: dict[int, dict], matches
                         out["miss"] = "not read: no batch found"
                     elif not reached(read_norm, [alert_norm[a] for a in truth], st):
                         out["miss"] = "misread beyond matcher" if read_norm != out["printed"] else "other"
+                    elif best == 1:
+                        out["miss"] = "weak only"
                     else:
                         out["miss"] = "product mismatch"
                 out["absorbed_misread"] = best >= 2 and read_norm != out["printed"]
@@ -237,9 +245,11 @@ def summarise(items: list[dict], per_image: list[dict]) -> dict:
            "recall_strong": rate(lambda x: x["best"] == 3), "recall_possible": rate(lambda x: x["best"] == 2),
            "recall_strong_possible": rate(lambda x: x["best"] >= 2), "recall_any": rate(lambda x: x["best"] >= 1),
            "false_alarms_per_100": rate(lambda x: x["false_alarm"], "negative", lambda k: ghosts.get(k, 0)),
+           **{o: rate(lambda x, o=o: x["outcome"] == o) for o in OUTCOMES},
            "misses": dict(Counter(x.get("miss") for x in pos if x.get("miss"))),
            "weak_only": sum(1 for x in pos if x["best"] == 1),
            "rejected_images": sum(1 for p in per_image if p["rejected"]),
+           "needs_retake_positives": sum(1 for x in pos if x["outcome"] == "needs_retake"),
            "rejected_positives_readable_without_check": sum(1 for x in pos if x.get("readable_without_blur_check")),
            "absorbed_misreads": sum(1 for x in pos if x["absorbed_misread"]),
            "batch_read_exact": sum(1 for x in pos if x["read"] == x["printed"]),
@@ -285,7 +295,7 @@ def run(conn: psycopg.Connection, *, seed: int = 10, groups: int = 300, split: s
             data, params = render(im, specs)
             read = pipeline.read_upload(data, im["input_type"], cfg)
             diag = None
-            if any(s.startswith("blur check failed") for s in read.steps):
+            if read.needs_retake:
                 diag = [{**r, "batch_norm": batch_norm(r.get("batch_raw"))}
                         for r in pipeline.read_upload(data, im["input_type"], no_blur).rows]
             return im, read, params, diag
@@ -294,7 +304,7 @@ def run(conn: psycopg.Connection, *, seed: int = 10, groups: int = 300, split: s
         cost = 0.0
         with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(workers) as pool:
             for im, read, params, diag in pool.map(work, images):
-                ids = store.save(conn, read, Path(tmp))
+                ids = [] if read.needs_retake else store.save(conn, read, Path(tmp))   # as POST /purchases
                 cost += read.cost_inr
                 rows = [{**r, "id": pid, "batch_norm": batch_norm(r.get("batch_raw"))} for r, pid in zip(read.rows, ids)]
                 reads[im["id"]] = {"rows": rows, "params": params, "latency_ms": read.latency_ms, "diag": diag,
@@ -332,22 +342,26 @@ def per_image_all(res: dict) -> list[dict]:
 def markdown(res: dict, title: str) -> str:
     out = [f"# {title}", "", f"Settings: `{json.dumps(res['settings'])}`", f"Planted kinds: `{json.dumps(res['kinds'])}`",
            f"Cost: Rs {res['cost_inr']:.2f} (Stage 2 off). Wall time {res['seconds']} s; matcher {res['matcher_s']} s.", "",
-           "| input | images | recall strong | recall strong+possible | recall any tier | false alarms /100 clean | "
-           + " | ".join(MISS_KINDS) + " | median read s |",
-           "|---|---:|---|---|---|---|" + "---:|" * (len(MISS_KINDS) + 1)]
+           "Every positive is caught, needs_retake (the user is told to take the photo again) or silently_missed "
+           "(the user is told nothing: the safety number).", "",
+           "| input | images | silently missed | needs retake | caught | recall strong | false alarms /100 clean | "
+           "median read s |", "|---|---:|---|---|---|---|---|---:|"]
     for t, s in res["by_type"].items():
-        m = s["misses"]
-        out.append(f"| {t} | {s['images']} | {s['recall_strong'].fmt()} | {s['recall_strong_possible'].fmt()} | "
-                   f"{s['recall_any'].fmt()} | {s['false_alarms_per_100'].fmt(2, 100)} | "
-                   + " | ".join(str(m.get(k, 0)) for k in MISS_KINDS) + f" | {s['latency_s_median']} |")
+        out.append(f"| {t} | {s['images']} | **{s['silently_missed'].fmt()}** | {s['needs_retake'].fmt()} | "
+                   f"{s['caught'].fmt()} | {s['recall_strong'].fmt()} | {s['false_alarms_per_100'].fmt(2, 100)} | "
+                   f"{s['latency_s_median']} |")
+    out += ["", "Where the silently missed positives were lost:", "", "| input | " + " | ".join(MISS_KINDS) + " |",
+            "|---|" + "---:|" * len(MISS_KINDS)]
+    for t, s in res["by_type"].items():
+        out.append(f"| {t} | " + " | ".join(str(s["misses"].get(k, 0)) for k in MISS_KINDS) + " |")
     a = res["by_type"]["all"]
     out += ["", f"Positives {a['positives']}, clean purchases {a['clean']}. Batch read exactly: {a['batch_read_exact']} "
             f"of {a['positives']}; misreads the matcher still caught: {a['absorbed_misreads']}; caught only as weak: "
             f"{a['weak_only']}; OCR ghost rows with a strong/possible match: {a['ghost_false_alarms']}; extra "
             f"strong/possible matches to other alerts on positives: {a['wrong_alert_on_positives']}.", "",
-            f"Stage 0 rejected {a['rejected_images']} of {a['images']} images as too blurry (the app would ask for a "
-            f"new photo). Re-read with the blur check off, {a['rejected_positives_readable_without_check']} of the "
-            f"{a['misses'].get('not read: Stage 0 rejected', 0)} rejected positives would have had a batch within the "
+            f"Stage 0 rejected {a['rejected_images']} of {a['images']} images as too blurry (POST /purchases answers "
+            f"needs_retake). Re-read with the blur check off, {a['rejected_positives_readable_without_check']} of the "
+            f"{a['needs_retake_positives']} rejected positives would have had a batch within the "
             "matcher's reach.", "",
             "Stage 0 rejections by condition: `" + json.dumps(dict(Counter(p["condition"] for p in per_image_all(res)
                                                                          if p["rejected"]))) + "`", "",
@@ -364,12 +378,12 @@ def matrix_rows(res: dict) -> list[Row]:
     tag = res["data_tag"]
     rows = []
     for t, s in res["by_type"].items():
-        rates = {k: s[k] for k in ("recall_strong", "recall_possible", "recall_strong_possible", "recall_any",
-                                   "false_alarms_per_100")}
+        rates = {k: s[k] for k in ("silently_missed", "needs_retake", "caught", "recall_strong", "recall_possible",
+                                   "recall_strong_possible", "recall_any", "false_alarms_per_100")}
         misses = ", ".join(f"{k}: {s['misses'].get(k, 0)}" for k in MISS_KINDS)
         rows.append(Row(f"end-to-end: {t}", tag, res["settings"]["split"], rates, cost_inr=0.0,
                         latency_s=s["latency_s_median"], params={k: v for k, v in res["settings"].items() if k != "matcher"},
-                        note=f"misses ({misses}); " + ("real photos, labelled batches planted" if tag == "real"
+                        note=f"silently missed: {misses}; " + ("real photos, labelled batches planted" if tag == "real"
                                                        else "rendered images")))
     return rows
 

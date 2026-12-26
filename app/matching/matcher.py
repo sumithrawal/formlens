@@ -145,7 +145,8 @@ def product_state(f: dict[str, Any], st: Settings) -> str:
 
 def tier(f: dict[str, Any], st: Settings) -> str | None:
     """strong   = batch exact + product similar
-       possible = batch near (one cheap edit / trigram) + product similar, or batch exact + product unclear
+       possible = batch near (cheap edits up to max_cost, or trigram) + product similar, or batch exact + product
+                  unclear. A near batch is never strong, however cheap: strong needs the exact listed batch.
        weak     = batch exact + product clearly different
        None     = not proposed (a near batch with an unclear or different product is too likely another batch)"""
     b, p = batch_state(f, st), product_state(f, st)

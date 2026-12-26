@@ -16,7 +16,7 @@ pull request / push to main          push to main                     the box (E
 | `lint` | `ruff check .` (rules in `pyproject.toml`: pycodestyle, pyflakes, import order, bugbear) | style or obvious bug |
 | `test` | Postgres 16 + pgvector as a service container, Tesseract from apt, `python -m scripts.migrate`, then `pytest` | any test fails |
 | `eval-gate` | `python -m scripts.smoke_eval` on 10 FUNSD test forms; posts the table as a PR comment (updated in place) and in the run summary, with the 0.95 floor shown as a target (✅/❌) | a regression against `reports/baseline.json` (accuracy drops, or ₹ per correct document up > 10%), or a replay miss |
-| `eval-gate` (same job) | `python -m scripts.bw_gate`: BatchWatch planted matching + rendered end-to-end on the synthetic fixture alert list | strong+possible recall down more than 0.05, or false alarms up more than 1.0 per 100 clean purchases, on either set, against `reports/baseline.json["batchwatch"]` |
+| `eval-gate` (same job) | `python -m scripts.bw_gate`: BatchWatch planted matching + rendered end-to-end on the synthetic fixture alert list | strong+possible recall down more than 0.05, or false alarms up more than 1.0 per 100 clean purchases, on either set, or end-to-end silently missed up more than 0.05, against `reports/baseline.json["batchwatch"]` |
 
 Jobs run in that order (`needs:`), so a lint error costs seconds, not a full test run. Shared
 setup lives in `.github/actions/setup` (Python 3.12 + pip cache, Tesseract, `pip install -r
@@ -52,11 +52,17 @@ baseline: same inputs, so any change in the numbers comes from a change in code 
 - Two sets: **matching** (every planted purchase straight into `purchases`, no images) and
   **end-to-end** (40 test-split alert groups printed on drawn bills and strips, degraded, then
   Stage 0 → Tesseract → purchases → matcher). Schemas `bw_ci` and `bw_ci_e2e`, dropped afterwards.
-- Gated: strong+possible recall and false alarms per 100 clean purchases, on both sets.
+- Gated: strong+possible recall and false alarms per 100 clean purchases on both sets; silently missed
+  positives on the end-to-end set.
 - Report: run summary, the PR comment (below the smoke table), artifact `eval-matrix`
   (`reports/ci/batchwatch_gate.{md,json}`).
 
-**Tolerance: recall may drop by 0.05, false alarms may rise by 1.0 per 100 clean purchases.** Why:
+**Tolerance: recall may drop by 0.05, false alarms may rise by 1.0 per 100 clean purchases, and (end-to-end)
+the silently missed share of positives may rise by 0.05.** Silently missed = read and stored, and no strong or
+possible match, so the user is told nothing; a needs_retake is not silent (POST /purchases says so). It has
+the same tolerance as recall because, at a fixed number of retakes, a silent miss is a lost catch. It is gated
+separately because a change can also turn retakes into silent misses (say, a looser blur check) while recall
+stays put. Why these sizes:
 - Run to run on one machine the numbers are identical (checked: two runs, same JSON), so the
   tolerance is not for noise in the code.
 - The first CI run (2026-12-26, run 51895910850) matched the dev box item for item too. The tolerance is

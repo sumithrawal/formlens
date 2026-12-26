@@ -23,6 +23,8 @@ router = APIRouter(prefix="/matches", tags=["matches"])
 
 SAFETY = "Don't stop a prescribed medicine on your own; show this to your pharmacist or doctor."
 STORE_ROOT = Path("uploads/purchases")
+DEFAULT_TIERS = ("possible", "strong")     # what GET /matches lists unless tier= is given
+
 # action -> (allowed from, new status)
 TRANSITIONS = {"confirm": ({"pending"}, "confirmed"), "reject": ({"pending"}, "rejected"),
                "reopen": ({"confirmed", "rejected"}, "pending")}
@@ -89,7 +91,12 @@ def _view(conn: psycopg.Connection, m: dict[str, Any]) -> dict[str, Any]:
 
 @router.get("")
 def list_matches(status: Literal["pending", "confirmed", "rejected"] = "pending", limit: int = Query(50, ge=1, le=500),
+                 tier: list[Literal["strong", "possible", "weak"]] | None = Query(None),
                  conn: psycopg.Connection = Depends(get_conn)):
+    """Default queue: strong and possible only. Weak (the batch is listed for a clearly different product)
+    is shown only when asked for (tier=weak, or several: tier=strong&tier=weak): it would otherwise make up
+    a quarter of the queue (docs/matching.md, review items per 100 purchases)."""
+    tiers = sorted(set(tier)) if tier else list(DEFAULT_TIERS)
     tier_order = "CASE m.tier WHEN 'strong' THEN 0 WHEN 'possible' THEN 1 ELSE 2 END"
     with conn.cursor(row_factory=dict_row) as cur:
         rows = cur.execute(
@@ -97,9 +104,9 @@ def list_matches(status: Literal["pending", "confirmed", "rejected"] = "pending"
                        p.batch_raw AS purchase_batch, a.product_raw AS alert_product, a.batch_raw AS alert_batch,
                        a.kind, a.source, a.alert_month
                 FROM matches m JOIN purchases p ON p.id = m.purchase_id JOIN quality_alerts a ON a.id = m.alert_id
-                WHERE m.status = %s ORDER BY {tier_order}, m.score DESC, m.id LIMIT %s""",  # noqa: S608
-            (status, limit)).fetchall()
-    return {"status": status, "count": len(rows), "matches": _j(rows)}
+                WHERE m.status = %s AND m.tier = ANY(%s) ORDER BY {tier_order}, m.score DESC, m.id LIMIT %s""",  # noqa: S608
+            (status, tiers, limit)).fetchall()
+    return {"status": status, "tiers": tiers, "count": len(rows), "matches": _j(rows)}
 
 
 @router.get("/{match_id}")

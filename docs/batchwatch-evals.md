@@ -45,13 +45,18 @@ another product). Each image gets one condition:
 | moderate | 40% | ±5° | 1.2 | 1 | 5 | 70 |
 | harsh | 20% | ±9° | 2.0 | 2 | 8 | 50 |
 
-Where a positive is lost (one place each):
+Every positive has exactly one outcome:
 
-- **not read: Stage 0 rejected**: the blur check failed, so the app would ask for a new photo. These images
-  are also re-read once with the check off, to show whether the threshold costs recall.
-- **not read: no batch found**: OCR ran, but no row with a batch lines up with the item.
-- **misread beyond matcher**: a batch was read, but it is not within one cheap edit of the listed batch.
-- **product mismatch**: the batch reached the alert, and the product score kept it below possible.
+- **caught**: a strong or possible match to its alert, so it is in the default review queue.
+- **needs_retake**: Stage 0 rejected the photo. `POST /purchases` answers `status: needs_retake` with the
+  blur score and what to do, and stores nothing. The user knows to take the photo again. These images are
+  also re-read once with the check off, to show what the threshold costs.
+- **silently_missed**: read and stored, with no strong or possible match, so the user is told nothing. This is
+  **the headline safety number**, and the gate fails if it rises. Where it was lost:
+  - not read: no batch found. OCR ran, but no row with a batch lines up with the item.
+  - misread beyond matcher. A batch was read, but it is not within one cheap edit of the listed batch.
+  - product mismatch. The batch reached the alert, and the product score kept it from being proposed.
+  - weak only. It was proposed as weak, which `GET /matches` leaves out unless `tier=weak`.
 
 `--photos data/photos` runs the same harness on the labelled real photos (tag real). Half the photo
 groups (by a hash, so all shots of one item land together) get their own labelled batch and product
@@ -60,15 +65,33 @@ command that fills the real end-to-end cells once the photos are labelled.
 
 ## Freshness (`python -m scripts.run_alert_evals`)
 
-For each alert row, the first finished alerts-direction matcher run whose watermark covers it. Two
-numbers: days from fetching the file to that re-check (all rows), and days from the start of the newest
-alert month to its re-check (the delay a warning has before it can reach a purchase). Until an
-alerts-direction run exists, the row is pending.
+Two rows, because two different parties cause the delay:
+
+- **Our delay (fetch → re-check)**, per alert row: days from fetching the file to the first finished
+  alerts-direction matcher run whose watermark covers the row. This is what we control (the monthly timer).
+  It is pending until an alerts-direction run exists.
+- **Regulator lag (alert month → publication)**, per alert month: days from the start of the month to the
+  first fetch that saw its rows. The lists carry no publication date, so this is an upper bound: the list
+  was public by then. Months that arrived with the first backfill only say when the backfill ran, so they
+  are left out, except the newest month of that backfill. It gets one value per month once the timer runs.
 
 ## The CI gate
 
 `python -m scripts.bw_gate` is the replay gate (CI/CD): the same frozen inputs every run, compared with
 `reports/baseline.json["batchwatch"]`. The tolerance and why it was chosen: `docs/ci-cd.md`.
+
+## Spec changes (Phase 11 follow-up, 2026-12-26)
+
+- `POST /purchases` returns `status: needs_retake` (reason blur, blur score, threshold, advice) when Stage 0
+  rejects a photo and no QR code was decoded. It stores no row and no image and runs no match. A readable
+  upload returns `status: read`.
+- End-to-end outcomes are caught / needs_retake / silently_missed, each with an interval. The gate also fails
+  on silently_missed rising by more than 0.05.
+- Weak-only matches count as silently missed, because the default review queue (strong + possible) leaves weak
+  out.
+- Freshness is two rows: our delay and regulator lag.
+- Planted set: `hard_2swap` negatives (`docs/matching.md`). The planted e2e and CI sets include them too.
+- The blur threshold was not tuned.
 
 ## Spec changes in Phase 11
 

@@ -53,36 +53,54 @@
     "n": 121
    },
    "false_alarms_per_100": {
-    "value": 0.0142,
+    "value": 0.0037,
     "lo": 0.0,
-    "hi": 0.033,
-    "n": 212
+    "hi": 0.0112,
+    "n": 269
    }
   },
   "end_to_end": {
+   "silently_missed": {
+    "value": 0.0,
+    "lo": 0.0,
+    "hi": 0.0,
+    "n": 40
+   },
+   "needs_retake": {
+    "value": 0.7,
+    "lo": 0.5151,
+    "hi": 0.853,
+    "n": 40
+   },
+   "caught": {
+    "value": 0.3,
+    "lo": 0.147,
+    "hi": 0.4849,
+    "n": 40
+   },
    "recall_strong": {
-    "value": 0.275,
-    "lo": 0.1321,
-    "hi": 0.4243,
+    "value": 0.3,
+    "lo": 0.147,
+    "hi": 0.4849,
     "n": 40
    },
    "recall_strong_possible": {
-    "value": 0.275,
-    "lo": 0.1321,
-    "hi": 0.4243,
+    "value": 0.3,
+    "lo": 0.147,
+    "hi": 0.4849,
     "n": 40
    },
    "recall_any": {
-    "value": 0.275,
-    "lo": 0.1321,
-    "hi": 0.4243,
+    "value": 0.3,
+    "lo": 0.147,
+    "hi": 0.4849,
     "n": 40
    },
    "false_alarms_per_100": {
-    "value": 0.0143,
+    "value": 0.0225,
     "lo": 0.0,
-    "hi": 0.0462,
-    "n": 70
+    "hi": 0.0595,
+    "n": 89
    }
   },
   "seed": 10,
@@ -90,7 +108,8 @@
   "fixture": "tests/fixtures/batchwatch/alerts.jsonl",
   "tolerance": {
    "recall_drop": 0.05,
-   "fa_rise_per_100": 1.0
+   "fa_rise_per_100": 1.0,
+   "silent_miss_rise": 0.05
   }
  }
 }

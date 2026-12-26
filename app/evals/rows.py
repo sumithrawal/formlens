@@ -16,8 +16,10 @@ from app.evals.stats import TAGS, Rate
 # the order rows appear in the matrix, and the metrics each row shows (key, label, scale, digits)
 ROW_ORDER = ["alert parsing", "purchase reading: bill", "purchase reading: strip", "purchase reading: carton",
              "purchase reading: pdf_invoice", "matching", "end-to-end: bill", "end-to-end: strip",
-             "end-to-end: all", "freshness", "photo-type"]
+             "end-to-end: carton", "end-to-end: pdf_invoice", "end-to-end: all", "freshness: our delay",
+             "freshness: regulator lag", "photo-type"]
 METRIC_LABELS = {
+    "silently_missed": ("SILENTLY MISSED", 1, 3), "needs_retake": ("needs retake", 1, 3), "caught": ("caught", 1, 3),
     "pdf_batch_on_portal": ("PDF batch also on portal", 1, 3), "exp_parsed": ("expiry parsed", 1, 3),
     "batch_present": ("batch present", 1, 3),
     "batch_accuracy": ("batch acc", 1, 3), "exp_accuracy": ("exp acc", 1, 3), "product_accuracy": ("product acc", 1, 3),
@@ -25,7 +27,7 @@ METRIC_LABELS = {
     "recall_strong_possible": ("recall strong+possible", 1, 3), "recall_any": ("recall any tier", 1, 3),
     "false_alarms_per_100": ("false alarms /100 clean", 100, 2),
     "days_fetch_to_recheck_median": ("days fetch→re-check (median)", 1, 2),
-    "days_month_to_recheck_median": ("days alert month→re-check (median)", 1, 1),
+    "regulator_lag_days_median": ("days alert month→first seen (median, upper bound)", 1, 1),
     "rechecked": ("alerts re-checked", 1, 3),
 }
 

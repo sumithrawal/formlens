@@ -26,6 +26,14 @@ def test_confusion_distance():
     assert "4010026" in confusion.cheap_variants("O4010026")
 
 
+def test_two_swap_match_is_possible_at_most():
+    st2 = matcher.Settings(method="confusion", max_cost=0.5, product_similar=0.8, product_different=0.2)
+    two = {"exact": False, "cost": 0.5, "trgm": 0.3, "product": 1.0, "expiry": "same"}
+    assert matcher.tier(two, st2) == "possible" and matcher.tier(two, ST) is None
+    for cost in (0.0, 0.25, 0.5):                                    # never strong without the exact batch
+        assert matcher.tier({**two, "cost": cost}, st2) != "strong"
+
+
 def _f(exact=True, cost=0.0, trgm=1.0, product=0.9):
     return {"exact": exact, "cost": cost, "trgm": trgm, "product": product, "expiry": "unknown"}
 
@@ -190,7 +198,11 @@ def client(fresh_db_url, tmp_path, monkeypatch):
 def test_decision_api_and_audit(client):
     c, url = client
     pending = c.get("/matches", params={"status": "pending"}).json()
-    assert pending["count"] == 2 and pending["matches"][0]["tier"] == "strong"
+    assert pending["count"] == 1 and pending["matches"][0]["tier"] == "strong"      # weak is not in the default queue
+    weak = c.get("/matches", params={"status": "pending", "tier": "weak"}).json()
+    assert weak["count"] == 1 and weak["matches"][0]["tier"] == "weak"
+    both = c.get("/matches", params=[("status", "pending"), ("tier", "strong"), ("tier", "weak")]).json()
+    assert both["count"] == 2 and both["tiers"] == ["strong", "weak"]
     mid = pending["matches"][0]["id"]
     one = c.get(f"/matches/{mid}").json()
     assert one["purchase"]["batch_norm"] == one["alert"]["batch_norm"] == "AB1234"
@@ -212,7 +224,7 @@ def test_decision_api_and_audit(client):
     snap = ev[1][3]
     assert snap["match"]["status_before"] == "pending" and snap["alert"]["kind"] == "spurious"
     assert snap["purchase"]["batch_norm"] == "AB1234"
-    other = pending["matches"][1]["id"]
+    other = weak["matches"][0]["id"]
     assert c.get(f"/matches/{other}/crop").status_code == 404           # outside uploads/purchases: never served
     assert c.get("/matches/999999").status_code == 404
     assert c.get("/matches", params={"status": "confirmed"}).json()["count"] == 0
