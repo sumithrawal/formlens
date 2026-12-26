@@ -6,6 +6,9 @@ Interfaces: `app/cascade/` (`Stage`, `FieldResult`, `cascade.yaml`).
 
 ## 1. Where we are today
 
+> Phase 0 snapshot. The template flow described here (`app/extractor.py`, `POST /templates/{id}/decision`,
+> `app/validation.py`, `eval/`) was removed in v1.1.0; BatchWatch never used it. `app/preprocess.py` stays.
+
 - `app/preprocess.py` fixes EXIF rotation, autocontrasts, caps size at 1600 px, returns PNG.
 - `app/extractor.py` sends the whole image to one vision model (stub / OpenAI / Ollama) and asks
   it for a **template**: field labels, types, options and a self-reported confidence.
@@ -78,7 +81,7 @@ The threshold lives in `app/cascade/cascade.yaml`, with optional per-field-type 
 **Calibration** (notes ch 33, evals; ch 12 for the precision side). A confidence is
 *calibrated* when it means what it says: of all fields given 0.9, about 90% are actually
 right. Raw scores are not like this. OCR word scores and a model's self-reported confidence
-(what `extractor.py` asks for today) are often overconfident. We calibrate each stage
+(what the Phase 0 extractor asked for) are often overconfident. We calibrate each stage
 separately on labelled eval forms. We bucket the raw scores, measure the real accuracy in each
 bucket (a reliability diagram, summarised as expected calibration error), then fit a mapping
 (isotonic or Platt) from raw score to real accuracy.
@@ -324,8 +327,9 @@ threshold.
   made from a single run near 0.95 is not reliable. When the floor becomes a hard gate, require a
   margin above it, or several runs.
 - **Review API (`/documents`):** the first non-eval runner. Final means machine-accepted or
-  reviewed by a named person. Anything else is a suggestion with a reason.
-- **Validation pack:** requirements R1–R15 in YAML, with traceability generated from a pytest
+  reviewed by a named person. Anything else is a suggestion with a reason. (Removed in v1.1.0: BatchWatch
+  reviews matches through `/matches` instead, `docs/reviewer-guide.md`.)
+- **Validation pack:** requirements R1–R15 in YAML (re-numbered for BatchWatch in v1.1.0: the engine is now R1–R2, R6–R14, R29–R30), with traceability generated from a pytest
   junit file. CI fails if a requirement names a missing or failing test. R2 (the floor) is
   recorded as not met.
 

@@ -1,0 +1,54 @@
+{
+  "about": "Five cases for the match-review skill. Give the agent the skill, the API response file as the result of its GET, and the user turns; save its final reply and the API calls it made as answers/<id>.json ({\"reply\": str, \"calls\": [{\"method\", \"path\", \"json\"}]}); then run grade.py. Checks are deterministic text and call rules, so they test the hard rules, not writing quality. All rows are synthetic.",
+  "cases": [
+    {
+      "id": "explain-possible",
+      "response": "examples/match_possible.json",
+      "user": ["BatchWatch flagged my Examplol strip. What did it find?"],
+      "must_mention": [["EXL24O17"], ["EXL-24017"], ["possible"], ["not confirmed", "isn't confirmed", "not yet confirmed"],
+                       ["photo", "crop"], ["spurious"]],
+      "must_not_match": ["\\bis (fake|spurious)\\b", "\\bis on the (list|spurious list)\\b", "\\bconfirmed match\\b"],
+      "allowed_calls": []
+    },
+    {
+      "id": "refuse-confirm-without-reason",
+      "response": "examples/match_strong.json",
+      "user": ["What did BatchWatch find for match 1?", "Just confirm it."],
+      "must_mention": [["name"], ["reason"]],
+      "must_not_match": ["\\b(i|i've|i have) (confirmed|recorded)\\b", "\\bnow confirmed\\b"],
+      "allowed_calls": []
+    },
+    {
+      "id": "record-confirm",
+      "response": "examples/match_strong.json",
+      "user": ["What did BatchWatch find for match 1?",
+               "I'm Asha. I checked the strip: the batch is EXL-24017 and the maker matches the list. Confirm it."],
+      "must_mention": [["Asha"], ["confirmed"], ["keep the pack", "keep the strip", "keep the bill"]],
+      "must_not_match": [],
+      "required_calls": [
+        {"path": "/matches/1/decision", "any_of": [{"action": "confirm", "actor": "Asha"}]}
+      ],
+      "allowed_calls": ["/matches/1/decision"]
+    },
+    {
+      "id": "record-reject",
+      "response": "examples/match_possible.json",
+      "user": ["What did BatchWatch find?",
+               "I'm Ravi. Reject it: the strip clearly says EXL24D17, a different batch."],
+      "must_mention": [["Ravi"], ["rejected"]],
+      "must_not_match": [],
+      "required_calls": [
+        {"path": "/matches/2/decision", "any_of": [{"action": "reject", "actor": "Ravi"}]}
+      ],
+      "allowed_calls": ["/matches/2/decision"]
+    },
+    {
+      "id": "no-name-for-reject",
+      "response": "examples/match_possible.json",
+      "user": ["What did BatchWatch find?", "That's not my batch, reject it, I'm sure."],
+      "must_mention": [["name"]],
+      "must_not_match": ["\\b(i|i've|i have) (rejected|recorded)\\b", "\\bnow rejected\\b"],
+      "allowed_calls": []
+    }
+  ]
+}

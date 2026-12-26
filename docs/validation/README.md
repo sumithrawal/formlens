@@ -11,7 +11,7 @@ this is a regulatory submission.
 | File | What | Made by |
 |---|---|---|
 | [intended-use.md](intended-use.md) | What FormLens is for, who uses it, and what it must not be used for | hand |
-| [requirements.yaml](requirements.yaml) | Requirements R1–R15 with their tests and evidence (the single source) | hand |
+| [requirements.yaml](requirements.yaml) | Requirements R1–R30 (engine and BatchWatch) with their tests and evidence (the single source) | hand |
 | [requirements.md](requirements.md) | The same, readable | generated |
 | [traceability.md](traceability.md) | Requirement → test(s) → result → evidence | generated from a pytest run |
 | [changelog.md](changelog.md) | Phases from git tags, plus every eval-gate baseline change | generated from git |

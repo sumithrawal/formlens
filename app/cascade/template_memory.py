@@ -26,7 +26,7 @@ from typing import Any, Literal, Protocol
 import psycopg
 import yaml
 
-from app.extractor import to_snake
+from app.common import to_snake
 
 from .config import DEFAULT_PATH
 

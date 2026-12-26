@@ -1,18 +1,20 @@
 # BatchWatch
 
-BatchWatch (v1.0.0) checks household medicine purchases against India's NSQ / spurious lists. Its extraction
+BatchWatch (v1.1.0) checks household medicine purchases against India's NSQ / spurious lists. Its extraction
 engine is the FormLens cascade below; the Python package stays `app/`. The repository is
 https://github.com/sumithrawal/batchwatch (renamed from formlens; the folder on the box stays `~/projects/formlens`),
 and the image is `ghcr.io/sumithrawal/batchwatch`, public (`docs/ci-cd.md`). Release notes: `CHANGELOG.md`.
 
 ## FormLens engine
 
-Photo of a form → proposed template → human review → validated entries in Postgres.
+The extraction cascade BatchWatch reads purchases with, built and benchmarked on FUNSD (sections below).
+The original form flow (template scan -> decision -> submissions, `app/extractor.py`, `app/validation.py`,
+`eval/`) was removed in v1.1.0; migration 007 dropped `submissions` and `review_events`. Shared helpers
+(`to_snake`, `FIELD_TYPES`) live in `app/common.py`.
 Run: `docker compose up -d`, `uvicorn app.main:app --reload`; test: `.venv/bin/pytest -q`
-(3 DB tests skip without Postgres). Eval: `python -m eval.run_eval` (see README).
+(DB tests skip without Postgres).
 
-Rules: the AI proposes, a person approves; validation rules live in code (`app/validation.py`);
-secrets only in `.env`, never in code or git.
+Rules: the AI proposes, a person approves; secrets only in `.env`, never in code or git.
 
 ## Cascade
 
@@ -56,8 +58,8 @@ Cost-aware extraction cascade (branch `cascade`): read the design before changin
   `python -m scripts.build_eval_matrix` (reads MLflow only). UI: `scripts/mlflow_ui.sh` -> code-server `/proxy/5000/`.
 - Consistency: `python -m scripts.run_consistency --plan` first; the live run is paid, refuses above `--max-inr`
   (₹30), and writes to `data/cache/consistency/<run>/`, never the eval cache.
-- Cascade API `app/review.py` (`/documents`): a below-threshold value is only `suggested_value`; final needs
-  machine acceptance or a named reviewer. Agent skill: `skills/form-extraction-review/` (+ 5-case eval).
+- The cascade review API (`app/review.py`, `/documents`) was removed in v1.1.0; the API serves only BatchWatch
+  routes (`app/main.py`, title BatchWatch). BatchWatch agent skill: `skills/match-review/` (reviews `/matches`; + 5-case eval, R15).
 - Validation pack `docs/validation/` (validation-style, not a GAMP 5 / Part 11 claim): edit
   `requirements.yaml`, then `python -m scripts.build_validation_docs --junit <junit.xml>`; a requirement must
   name existing passing tests. Phase tags `phase-N` feed the change log.

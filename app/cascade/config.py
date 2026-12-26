@@ -7,7 +7,7 @@ from typing import Any
 
 import yaml
 
-from app.validation import FIELD_TYPES
+from app.common import FIELD_TYPES
 
 DEFAULT_PATH = Path(__file__).with_name("cascade.yaml")
 KNOWN_STAGES = {"preprocess", "template_memory", "ocr", "vision", "human"}

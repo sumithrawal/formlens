@@ -27,3 +27,6 @@ reports/e2e/
 # Photo-type: the real-photo manifest names people's photos; trained models stay local.
 reports/photo_type/manifest_real.csv
 reports/photo_type/models_*/
+
+# DB backups (pg_dump); real data, never commit
+data/backups/

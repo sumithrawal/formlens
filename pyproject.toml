@@ -1,7 +1,7 @@
 # Project metadata and tool settings. The app is not packaged (no build backend): run it from the repo.
 [project]
 name = "batchwatch"
-version = "1.0.0"
+version = "1.1.0"
 description = "Household medicine purchases checked against India's NSQ / spurious drug lists; a person confirms every match."
 requires-python = ">=3.12"
 

@@ -1,0 +1,38 @@
+{
+  "status": "pending",
+  "tiers": [
+    "possible",
+    "strong"
+  ],
+  "count": 2,
+  "matches": [
+    {
+      "id": 1,
+      "tier": "strong",
+      "score": 1.0,
+      "status": "pending",
+      "created_at": "2026-12-26T09:10:40.583710+00:00",
+      "purchase_product": "EXAMPLOL 500 TAB",
+      "purchase_batch": "EXL24017",
+      "alert_product": "Examplol 500 Tablets IP",
+      "alert_batch": "EXL-24017",
+      "kind": "spurious",
+      "source": "cdsco_portal",
+      "alert_month": "2026-10-01"
+    },
+    {
+      "id": 2,
+      "tier": "possible",
+      "score": 0.8,
+      "status": "pending",
+      "created_at": "2026-12-26T09:10:40.583710+00:00",
+      "purchase_product": "Examplol 500",
+      "purchase_batch": "EXL24O17",
+      "alert_product": "Examplol 500 Tablets IP",
+      "alert_batch": "EXL-24017",
+      "kind": "spurious",
+      "source": "cdsco_portal",
+      "alert_month": "2026-10-01"
+    }
+  ]
+}
