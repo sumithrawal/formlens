@@ -13,5 +13,4 @@ mlflow.db
 uploads/
 reports/
 tests/
-eval/
 docs/

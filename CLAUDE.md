@@ -7,12 +7,14 @@ and the image is `ghcr.io/sumithrawal/batchwatch`, public (`docs/ci-cd.md`). Rel
 
 ## FormLens engine
 
-Photo of a form → proposed template → human review → validated entries in Postgres.
+The extraction cascade BatchWatch reads purchases with, built and benchmarked on FUNSD (sections below).
+The original form flow (template scan -> decision -> submissions, `app/extractor.py`, `app/validation.py`,
+`eval/`) was removed in v1.1.0; migration 007 dropped `submissions` and `review_events`. Shared helpers
+(`to_snake`, `FIELD_TYPES`) live in `app/common.py`.
 Run: `docker compose up -d`, `uvicorn app.main:app --reload`; test: `.venv/bin/pytest -q`
-(3 DB tests skip without Postgres). Eval: `python -m eval.run_eval` (see README).
+(DB tests skip without Postgres).
 
-Rules: the AI proposes, a person approves; validation rules live in code (`app/validation.py`);
-secrets only in `.env`, never in code or git.
+Rules: the AI proposes, a person approves; secrets only in `.env`, never in code or git.
 
 ## Cascade
 

@@ -6,6 +6,9 @@ Interfaces: `app/cascade/` (`Stage`, `FieldResult`, `cascade.yaml`).
 
 ## 1. Where we are today
 
+> Phase 0 snapshot. The template flow described here (`app/extractor.py`, `POST /templates/{id}/decision`,
+> `app/validation.py`, `eval/`) was removed in v1.1.0; BatchWatch never used it. `app/preprocess.py` stays.
+
 - `app/preprocess.py` fixes EXIF rotation, autocontrasts, caps size at 1600 px, returns PNG.
 - `app/extractor.py` sends the whole image to one vision model (stub / OpenAI / Ollama) and asks
   it for a **template**: field labels, types, options and a self-reported confidence.
@@ -78,7 +81,7 @@ The threshold lives in `app/cascade/cascade.yaml`, with optional per-field-type 
 **Calibration** (notes ch 33, evals; ch 12 for the precision side). A confidence is
 *calibrated* when it means what it says: of all fields given 0.9, about 90% are actually
 right. Raw scores are not like this. OCR word scores and a model's self-reported confidence
-(what `extractor.py` asks for today) are often overconfident. We calibrate each stage
+(what the Phase 0 extractor asked for) are often overconfident. We calibrate each stage
 separately on labelled eval forms. We bucket the raw scores, measure the real accuracy in each
 bucket (a reliability diagram, summarised as expected calibration error), then fit a mapping
 (isotonic or Platt) from raw score to real accuracy.
