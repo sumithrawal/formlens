@@ -16,3 +16,4 @@ reports/ci/
 mlflow-ci.db
 mlruns/
 mlartifacts/
+data/alerts/

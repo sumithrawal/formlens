@@ -1,0 +1,13 @@
+# Monthly. CDSCO posts a month's list in the second half of the next month (PDF release dates
+# seen: 18th-29th), so the 28th catches it; the fetcher also re-reads the last 3 months.
+[Unit]
+Description=BatchWatch: monthly alert-list refresh
+
+[Timer]
+OnCalendar=*-*-28 10:00:00 UTC
+# The box shuts down every evening and may be off on the 28th: run at the next boot instead.
+Persistent=true
+RandomizedDelaySec=1h
+
+[Install]
+WantedBy=timers.target

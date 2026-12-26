@@ -3,3 +3,5 @@
 pytest
 mlflow
 matplotlib
+# BatchWatch alert loader (scripts/load_alerts.py). AGPL-3.0: fine for this private tool; see docs/alerts.md.
+pymupdf

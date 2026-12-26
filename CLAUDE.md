@@ -54,3 +54,14 @@ Cost-aware extraction cascade (branch `cascade`): read the design before changin
 - Validation pack `docs/validation/` (validation-style, not a GAMP 5 / Part 11 claim): edit
   `requirements.yaml`, then `python -m scripts.build_validation_docs --junit <junit.xml>`; a requirement must
   name existing passing tests. Phase tags `phase-N` feed the change log.
+
+## BatchWatch (branch `batch-watch`)
+
+Household medicine purchases checked against India's NSQ / spurious drug lists; every possible match goes to
+a person. Design and source research: `docs/alerts.md`.
+- Alert lists: migration 004 `quality_alerts` (raw + normalised columns, natural key, trigram indexes).
+  `python -m scripts.fetch_alerts` (polite, cached in `data/alerts/raw/`, git-ignored; manual files welcome)
+  then `python -m scripts.load_alerts` (idempotent, report in `data/alerts/reports/`).
+- Normalisation of batches and dates lives only in `app/alerts/normalise.py`; parsers in `app/alerts/sources.py`.
+- Regulator content needs permission to reproduce: never commit downloaded lists; fixtures are synthetic.
+- Monthly timer `deploy/systemd/batchwatch-alerts.timer` is not enabled; ask before installing it.
