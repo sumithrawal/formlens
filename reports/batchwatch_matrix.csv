@@ -22,6 +22,7 @@ purchase reading: pdf_invoice,synthetic,all,measured,batch_accuracy,1.0,1.0,1.0,
 purchase reading: pdf_invoice,synthetic,all,measured,exp_accuracy,1.0,1.0,1.0,9,0.0,0.25,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,2d030bf5f1164fa798ca0902c8969b03,python -m scripts.run_purchase_eval --synthetic
 purchase reading: pdf_invoice,synthetic,all,measured,product_accuracy,1.0,1.0,1.0,9,0.0,0.25,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,2d030bf5f1164fa798ca0902c8969b03,python -m scripts.run_purchase_eval --synthetic
 purchase reading: pdf_invoice,generated,,skipped: no data/labels/generated.jsonl yet,,,,,,,,,,python -m scripts.run_purchase_eval --generated
+purchase reading: strip · whatsapp,real,,"pending: no labelled WhatsApp photos (recompressed, metadata stripped)",,,,,,,,,,python -m scripts.label_purchases && python -m scripts.run_purchase_eval
 matching,planted,test,measured,recall_strong,0.673,0.6586,0.688,3612,0.0,0.0027,bb6a1aef24347d283f253e04b19e59e085cd1208,ed72bfb065934948a84d672715c92440,python -m scripts.run_matching_eval
 matching,planted,test,measured,recall_possible,0.2431,0.2292,0.2569,3612,0.0,0.0027,bb6a1aef24347d283f253e04b19e59e085cd1208,ed72bfb065934948a84d672715c92440,python -m scripts.run_matching_eval
 matching,planted,test,measured,recall_strong_possible,0.9161,0.9073,0.925,3612,0.0,0.0027,bb6a1aef24347d283f253e04b19e59e085cd1208,ed72bfb065934948a84d672715c92440,python -m scripts.run_matching_eval
@@ -67,4 +68,4 @@ photo-type,synthetic,test,measured,recall_bill,1.0,1.0,1.0,20,0.0,0.0251,4e51cc2
 photo-type,synthetic,test,measured,recall_carton,1.0,1.0,1.0,20,0.0,0.0251,4e51cc2bc8bd3c3cdc81085c71b8f30a002d0a10-dirty,1f6ab110327b4f098cef50f0583ddde7,python -m scripts.synth_photo_types && python -m scripts.train_photo_type
 photo-type,synthetic,test,measured,recall_other,1.0,1.0,1.0,20,0.0,0.0251,4e51cc2bc8bd3c3cdc81085c71b8f30a002d0a10-dirty,1f6ab110327b4f098cef50f0583ddde7,python -m scripts.synth_photo_types && python -m scripts.train_photo_type
 photo-type,synthetic,test,measured,recall_strip,1.0,1.0,1.0,20,0.0,0.0251,4e51cc2bc8bd3c3cdc81085c71b8f30a002d0a10-dirty,1f6ab110327b4f098cef50f0583ddde7,python -m scripts.synth_photo_types && python -m scripts.train_photo_type
-photo-type,generated,,skipped: no data/photos_synthetic/gemini/ yet,,,,,,,,,,python -m scripts.train_photo_type --tag generated
+photo-type,generated,,skipped: data/photos_synthetic/gemini/ has 26 images and no 'other' class yet,,,,,,,,,,python -m scripts.train_photo_type --tag generated

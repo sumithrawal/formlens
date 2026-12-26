@@ -17,6 +17,7 @@ Built by `python -m scripts.build_eval_matrix --batchwatch` from MLflow experime
 | purchase reading: pdf_invoice | real | – | pending: no real data: `python -m scripts.label_purchases && python -m scripts.run_purchase_eval` | – | – | – |
 | purchase reading: pdf_invoice | synthetic | 9 | batch acc 1.000 [1.000–1.000] (n=9)<br>exp acc 1.000 [1.000–1.000] (n=9)<br>product acc 1.000 [1.000–1.000] (n=9) | 0.00 | 0.25 | `dc4f485a2fdf` |
 | purchase reading: pdf_invoice | generated | – | skipped: no data/labels/generated.jsonl yet: `python -m scripts.run_purchase_eval --generated` | – | – | – |
+| purchase reading: strip · whatsapp | real | – | pending: no labelled WhatsApp photos (recompressed, metadata stripped): `python -m scripts.label_purchases && python -m scripts.run_purchase_eval` | – | – | – |
 | matching | planted | 8014 | recall strong 0.673 [0.659–0.688] (n=3612)<br>recall possible 0.243 [0.229–0.257] (n=3612)<br>recall strong+possible 0.916 [0.907–0.925] (n=3612)<br>recall any tier 0.916 [0.907–0.925] (n=3612)<br>false alarms /100 clean 0.09 [0.02–0.15] (n=8014) | 0.00 | 0.0027 | `bb6a1aef2434` |
 | end-to-end: bill | planted | 351 | SILENTLY MISSED 0.041 [0.013–0.076] (n=147)<br>needs retake 0.612 [0.524–0.702] (n=147)<br>caught 0.347 [0.261–0.431] (n=147)<br>recall strong 0.320 [0.236–0.401] (n=147)<br>recall possible 0.027 [0.006–0.058] (n=147)<br>recall strong+possible 0.347 [0.261–0.431] (n=147)<br>recall any tier 0.347 [0.261–0.431] (n=147)<br>false alarms /100 clean 2.56 [1.13–4.30] (n=351) | 0.00 | 1.88 | `bb6a1aef2434` |
 | end-to-end: bill | real | – | pending: no real data: `python -m scripts.label_purchases && python -m scripts.run_e2e_eval --photos data/photos` | – | – | – |
@@ -28,7 +29,7 @@ Built by `python -m scripts.build_eval_matrix --batchwatch` from MLflow experime
 | freshness: regulator lag | real | 1 | days alert month→first seen (median, upper bound) 54.9 [54.9–54.9] (n=1) | – | – | `bb6a1aef2434` |
 | photo-type | real | – | pending: no real photos in data/photos/{bill,strip,carton,other}/: `sort photos into data/photos/{bill,strip,carton,other}/ && python -m scripts.train_photo_type --tag real` | – | – | – |
 | photo-type | synthetic | 80 | macro F1 1.000 [1.000–1.000] (n=80)<br>asked the user 0.250 [0.125–0.375] (n=80)<br>ECE after T 0.000 [0.000–0.000] (n=80)<br>accuracy 1.000 [1.000–1.000] (n=80)<br>ece_before 0.000 [0.000–0.000] (n=80)<br>recall_bill 1.000 [1.000–1.000] (n=20)<br>recall_carton 1.000 [1.000–1.000] (n=20)<br>recall_other 1.000 [1.000–1.000] (n=20)<br>recall_strip 1.000 [1.000–1.000] (n=20) | 0.00 | 0.0251 | `4e51cc2bc8bd` |
-| photo-type | generated | – | skipped: no data/photos_synthetic/gemini/ yet: `python -m scripts.train_photo_type --tag generated` | – | – | – |
+| photo-type | generated | – | skipped: data/photos_synthetic/gemini/ has 26 images and no 'other' class yet: `python -m scripts.train_photo_type --tag generated` | – | – | – |
 
 ## Notes
 
