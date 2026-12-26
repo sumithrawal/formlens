@@ -1,6 +1,6 @@
 # BatchWatch
 
-[![CI](https://github.com/sumithrawal/formlens/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sumithrawal/formlens/actions/workflows/ci.yml)
+[![CI](https://github.com/sumithrawal/batchwatch/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sumithrawal/batchwatch/actions/workflows/ci.yml)
 
 India's drug regulator (CDSCO) publishes a list every month of medicines that state and central labs found Not
 of Standard Quality (NSQ) or spurious, identified by product and batch number. To use it, a household has to find

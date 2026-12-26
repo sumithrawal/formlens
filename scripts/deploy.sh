@@ -3,7 +3,7 @@
 #   scripts/deploy.sh                 # deploy :latest
 #   BATCHWATCH_TAG=<sha> scripts/deploy.sh # deploy (or roll back to) one exact commit (FORMLENS_TAG still works)
 #   BATCHWATCH_SKIP_PULL=1 BATCHWATCH_TAG=<local tag> scripts/deploy.sh   # an image built on this box (pre-merge check)
-# Needs a one-time `docker login ghcr.io` (the package is private; see docs/ci-cd.md).
+# No login needed: ghcr.io/sumithrawal/batchwatch is public (a stale saved login makes ghcr answer "denied"; see docs/ci-cd.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
