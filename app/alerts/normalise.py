@@ -41,7 +41,7 @@ _BATCH_PREFIX = re.compile(r"^\s*(?:b\.?\s*no\.?|batch\s*(?:no\.?|number)?|lot\s
 _BATCH_IS_DATE = re.compile(r"^\d{1,2}-(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)$", re.I)
 
 
-def batch_norm(raw: str | None) -> str | None:
+def batch_norm(raw: str | None, *, keep_leading_zeros: bool = False) -> str | None:
     """Matching key for a batch number: upper case, letters and digits only. None if missing.
 
     WHY strip every separator, not only spaces and dashes: the same batch is written
@@ -53,7 +53,8 @@ def batch_norm(raw: str | None) -> str | None:
     WHY leading zeros are dropped: the CDSCO portal stores some batches as numbers. The same
     alert reads "04010026" in the PDF and "4010026" on the portal ("0110" -> "110", "0004" -> "4"),
     and a bill will print the zeros. Two batches of one product differing only in leading
-    zeros are not plausible; missing the portal row is a real risk.
+    zeros are not plausible; missing the portal row is a real risk. keep_leading_zeros=True exists only
+    to measure that choice (scripts/run_matching_eval.py); nothing stores keys made with it.
     """
     s = _BATCH_PREFIX.sub("", _clean(raw))
     if is_missing(s):
@@ -61,7 +62,7 @@ def batch_norm(raw: str | None) -> str | None:
     key = re.sub(r"[^A-Z0-9]", "", s.upper())
     if not key:
         return None
-    return key.lstrip("0") or "0"
+    return key if keep_leading_zeros else (key.lstrip("0") or "0")
 
 
 def split_batches(raw: str | None) -> list[str]:
@@ -229,3 +230,24 @@ def parse_bill_date(raw: str | None) -> ParsedDate:
     if m := re.fullmatch(r"(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4}|\d{2})", s):
         return _ok(_year(m[3]), int(m[2]), int(m[1]), "bill_dd_mm_yyyy")
     return parse_month(raw)
+
+
+# Dosage-form and pack words say how a medicine is packed, not which one it is. Left in, two
+# unrelated products ("paracetamol tablets", "amlodipine tablets") look alike to trigram matching.
+# Units are dropped but their numbers kept: strength matters ("500" vs "650").
+_FORM_WORDS = re.compile(
+    r"\b(?:tablets?|tabs?|capsules?|caps?|syrup|suspension|injections?|inj|infusion|cream|ointment|gel|"
+    r"drops?|solution|oral|film|coated|uncoated|dispersible|chewable|vials?|ampoules?|sachets?|strips?|"
+    r"powder|lotion|for|of|and|with|mg|mcg|ml|gm?|kg|iu|w/w|w/v|v/v)\b")
+
+
+def product_key(product_norm_text: str | None) -> str:
+    """Matching key for comparing product names (Phase 10): product_norm without form and unit words.
+
+    Input is product_norm output (lower case). "Samplofen 400 Tablets IP" and "SAMPLOFEN-400 TAB"
+    both give "samplofen 400". A number glued to its unit ("500mg") is split first.
+    """
+    s = re.sub(r"(\d)([a-z])", r"\1 \2", (product_norm_text or "").lower())
+    s = re.sub(r"[-/]", " ", s)
+    s = _FORM_WORDS.sub(" ", s)
+    return re.sub(r"\s+", " ", s).strip()

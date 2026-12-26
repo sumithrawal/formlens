@@ -17,9 +17,7 @@ def _db_up() -> bool:
         return False
 
 
-@pytest.fixture(scope="module")
-def test_db_url():
-    """A throwaway database with every migration applied; dropped afterwards."""
+def _throwaway_db():
     if not _db_up():
         pytest.skip("Postgres not reachable")
     name = f"formlens_test_{uuid.uuid4().hex[:8]}"
@@ -31,6 +29,18 @@ def test_db_url():
     yield url
     with psycopg.connect(database_url(), autocommit=True) as admin:
         admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
+
+
+@pytest.fixture(scope="module")
+def test_db_url():
+    """A throwaway database with every migration applied; dropped afterwards."""
+    yield from _throwaway_db()
+
+
+@pytest.fixture
+def fresh_db_url():
+    """Like test_db_url but one per test: for code that commits (the matcher), so tests can't see each other."""
+    yield from _throwaway_db()
 
 
 @pytest.fixture

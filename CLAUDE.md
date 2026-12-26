@@ -73,3 +73,11 @@ a person. Design and source research: `docs/alerts.md`.
   Real photos `data/photos/` + labels `data/labels/` stay on the box (git-ignored); label with
   `python -m scripts.label_purchases`, eval `python -m scripts.run_purchase_eval [--synthetic] [--templates]`
   (MLflow `batchwatch-purchases`). Tests use generated fixtures only (`scripts/synth_purchases.py`).
+- Matching (Phase 10, `docs/matching.md`): migration 006 `matches` (tier strong/possible/weak, reasons jsonb,
+  UNIQUE pair), `match_events` (append-only, trigger blocks UPDATE/DELETE/TRUNCATE; corrections are new events),
+  `matcher_runs` (watermarks). `app/matching/matcher.py` proposes only, never confirms; settings in `cascade.yaml`
+  `matching:` (confusion-weighted batch cost, chosen on the planted validation split). Run
+  `python -m scripts.run_matcher [--direction purchases|alerts] [--full]`; the monthly script runs the alerts
+  direction after loading. Review API `/matches` (decision needs actor + reason; confirmed text carries the safety
+  sentence). Eval `python -m scripts.run_matching_eval` builds planted rows in schema `bw_planted` from real alerts,
+  drops it after (MLflow `batchwatch-matching`); never plant rows in the real tables.

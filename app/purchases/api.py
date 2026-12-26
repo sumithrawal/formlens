@@ -66,10 +66,18 @@ async def create_purchase(file: UploadFile = File(...), input_type: str = Form(.
     except (BadImage, ValueError) as e:
         raise HTTPException(400, str(e)) from e
     ids = store.save(conn, read)
+    # New purchases are matched against every alert at once; a failure here keeps the purchase
+    # (already committed) and the next run picks it up (watermark).
+    try:
+        from app.matching import matcher
+        matching = matcher.run(conn, "purchases")
+    except Exception as e:  # noqa: BLE001
+        conn.rollback()
+        matching = {"error": f"{type(e).__name__}: {e}"}
     return {"photo_sha256": read.photo_sha256, "input_type": read.input_type, "ids": ids,
             "steps": read.steps, "qr": read.qr, "redacted_lines": read.redacted_lines,
             "cost_inr": read.cost_inr, "latency_ms": read.latency_ms,
-            "purchases": [_out(store.get(conn, i)) for i in ids]}
+            "purchases": [_out(store.get(conn, i)) for i in ids], "matching": matching}
 
 
 @router.get("/{purchase_id}")

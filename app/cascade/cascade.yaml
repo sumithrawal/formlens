@@ -120,3 +120,15 @@ purchases:
   # Both 0.0 = no reuse / no partial until real repeat bills are labelled (synthetic bills are far
   # cleaner and more alike than real ones; a threshold picked on them would not transfer).
   template_memory: {reuse: 0.0, partial: 0.0}
+
+# BatchWatch matching (app/matching/matcher.py, docs/matching.md). Chosen on the VALIDATION half of the
+# planted set (scripts/run_matching_eval.py): highest strong+possible recall with <= 1 false alarm per
+# 100 negative purchases. method confusion = confusion-weighted edit distance (0/O, 1/I/L, 5/S, 8/B,
+# 2/Z, 6/G cost 0.25); max_cost 0.25 = "one cheap batch edit" (the tier rule). 0.5 (two swaps) scored
+# better at the same false-alarm rate: an open question for you, see docs/matching.md.
+matching:
+  method: confusion
+  max_cost: 0.25
+  trgm_batch: 0.7            # used only if method: trigram
+  product_similar: 0.8
+  product_different: 0.2
