@@ -24,6 +24,29 @@ from app.purchases import evaluate, pipeline
 
 EXPERIMENT = "batchwatch-purchases"
 REPORTS = Path("reports/purchases")
+DRAWN = Path("data/photos_synthetic/drawn")           # scripts/synth_purchases.py (tag synthetic)
+GENERATED = Path("data/photos_synthetic")             # image-model photos (tag generated), labels below
+GENERATED_LABELS = Path("data/labels/generated.jsonl")
+RATE_FIELDS = ("batch", "exp", "product")
+
+
+def matrix_rows(results: list[dict], tag: str) -> list:
+    """One matrix row per input type: field accuracy with bootstrap intervals over uploads."""
+    from app.evals.rows import Row
+    from app.evals.stats import bootstrap_rate, one_tag
+    one_tag(r["data_tag"] for r in results)           # never one number over two tags
+    rows = []
+    for kind in ("bill", "strip", "carton", "pdf_invoice"):
+        rs = [r for r in results if r["input_type"] == kind]
+        if not rs:
+            continue
+        rates = {f"{f}_accuracy": bootstrap_rate([sum(r["scores"].get(f, [])) for r in rs],
+                                                 [len(r["scores"].get(f, [])) for r in rs]) for f in RATE_FIELDS}
+        lat = sorted(r["latency_ms"] for r in rs)
+        rows.append(Row(f"purchase reading: {kind}", tag, "all", rates,
+                        cost_inr=round(sum(r["cost_inr"] for r in rs) / len(rs), 4),
+                        latency_s=round(lat[len(lat) // 2] / 1000, 2), params={"uploads": len(rs)}))
+    return rows
 
 
 def load_labels(path: Path) -> list[dict]:
@@ -109,20 +132,30 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--photos", type=Path, default=Path("data/photos"))
     ap.add_argument("--labels", type=Path, default=Path("data/labels/purchases.jsonl"))
-    ap.add_argument("--synthetic", action="store_true", help="generate and use data/photos_synthetic/")
+    ap.add_argument("--synthetic", action="store_true", help="generate and use data/photos_synthetic/drawn/")
+    ap.add_argument("--generated", action="store_true",
+                    help="image-model photos in data/photos_synthetic/ with labels data/labels/generated.jsonl")
     ap.add_argument("--templates", action="store_true", help="also measure the pharmacy template hit rate")
     ap.add_argument("--vision", help="Stage 2 model id for missing fields (paid; needs --max-inr)")
     ap.add_argument("--max-inr", type=float)
     ap.add_argument("--no-mlflow", action="store_true")
     a = ap.parse_args()
+    if a.synthetic and a.generated:
+        raise SystemExit("--synthetic and --generated are different data tags: run them separately")
     if a.synthetic:
         from scripts.synth_purchases import make_set
-        a.photos = Path("data/photos_synthetic")
+        a.photos = DRAWN
         a.labels = make_set(a.photos)
+    if a.generated:
+        a.photos = GENERATED
+        a.labels = GENERATED_LABELS
+        if not a.labels.exists():
+            print(f"skipped: no {GENERATED_LABELS} (label the generated images first; they are never mixed with real)")
+            return
     if not a.labels.exists():
         raise SystemExit(f"no labels at {a.labels}: run python -m scripts.label_purchases first")
     labels = load_labels(a.labels)
-    if not a.synthetic:
+    if not (a.synthetic or a.generated):
         labels = real_labels(labels, a.photos)
     cfg = pipeline.load_purchase_config()
     vision = None
@@ -134,9 +167,11 @@ def main() -> None:
         vcfg = load_vision_config()
         vision = VisionStage(vcfg.model(a.vision), vcfg, calibrator=None)
         print(f"plan: up to {len(labels)} Stage 2 calls on {a.vision}, stop above ₹{a.max_inr}")
-    dataset = "synthetic" if a.synthetic else "real"
+    dataset = "synthetic" if a.synthetic else "generated" if a.generated else "real"
     t0 = time.time()
     results = run_reads(labels, a.photos, cfg, vision, a.max_inr)
+    for r in results:
+        r["data_tag"] = dataset
     summary = evaluate.summarise(results)
     tmpl = template_hit_rate(results, labels, cfg) if a.templates else None
     REPORTS.mkdir(parents=True, exist_ok=True)
@@ -145,6 +180,8 @@ def main() -> None:
     md = evaluate.markdown(summary, title)
     if tmpl:
         md += "\n## Pharmacy template hit rate\n\n" + json.dumps(tmpl, indent=2) + "\n"
+    if dataset == "generated":
+        md += "\nGENERATED: image-model pictures of invented bills and strips. Reported apart from real, never mixed.\n"
     if dataset == "synthetic":
         md += "\nSYNTHETIC: rendered text on drawn bills. Says the code runs end to end, not how real photos read.\n"
     md_path = REPORTS / f"eval-{dataset}-{stamp}.md"
@@ -161,6 +198,9 @@ def main() -> None:
         if tmpl:
             tracker.metrics({f"template.{k}": v for k, v in tmpl.items() if isinstance(v, (int, float))})
         tracker.artifacts(md_path, json_path)
+    from app.evals.rows import log_rows
+    log_rows(EXPERIMENT, "run_purchase_eval", matrix_rows(results, dataset), {"dataset": dataset},
+             enabled=not a.no_mlflow)
     print(md)
     print(f"{md_path}  ({time.time() - t0:.0f} s)")
 

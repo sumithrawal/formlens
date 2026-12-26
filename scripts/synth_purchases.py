@@ -1,6 +1,6 @@
 """Synthetic purchases: bills, strips, cartons (with QR codes) and PDF invoices, with labels.
 
-    python -m scripts.synth_purchases --out data/photos_synthetic        # 4 shops x 4 bills + strips + cartons + PDFs
+    python -m scripts.synth_purchases --out data/photos_synthetic/drawn      # 4 shops x 4 bills + strips + cartons + PDFs
 
 Every shop, product, batch, patient and doctor here is invented. The images are drawn, then made
 to look photographed (perspective, rotation, blur, noise, foil glare), so they exercise the
@@ -83,7 +83,8 @@ def _photo(img: np.ndarray, rng: random.Random, strength: float = 1.0) -> np.nda
 
 
 def bill(shop: Shop, items: list[dict], *, invoice_no: str, date: str, rng: random.Random,
-         photo: bool = True) -> tuple[np.ndarray, dict]:
+         photo: bool = True, col_w: dict[str, int] | None = None) -> tuple[np.ndarray, dict]:
+    COL_W = {**globals()["COL_W"], **(col_w or {})}  # noqa: N806  (wider columns for long real product names)
     width = sum(COL_W[c] for c in shop.columns) + 80
     height = 520 + 60 * len(items)
     im = Image.new("RGB", (width, height), "white")
@@ -258,7 +259,7 @@ def make_set(out: Path, seed: int = 7, bills_per_shop: int = 4, strips: int = 6,
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", type=Path, default=Path("data/photos_synthetic"))
+    ap.add_argument("--out", type=Path, default=Path("data/photos_synthetic/drawn"))
     ap.add_argument("--seed", type=int, default=7)
     a = ap.parse_args()
     print(make_set(a.out, a.seed))

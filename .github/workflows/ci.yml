@@ -110,6 +110,19 @@ jobs:
           [ -f reports/smoke.md ] && cat reports/smoke.md >> "$GITHUB_STEP_SUMMARY"
           exit 0
 
+      # BatchWatch replay gate: planted matching + rendered end-to-end on the synthetic fixture alert list
+      # (tests/fixtures/batchwatch/), Tesseract for real, no network, no paid call, no real data.
+      # 0 = pass, 1 = recall drop or false-alarm rise beyond reports/baseline.json["batchwatch"].tolerance.
+      - name: BatchWatch gate (fixture list, planted + rendered)
+        id: bw
+        if: always()
+        run: |
+          set +e
+          python -m scripts.bw_gate --mlflow
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          [ -f reports/ci/batchwatch_gate.md ] && cat reports/ci/batchwatch_gate.md >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+
       # Keep the numbers with the run, for comparing runs later.
       - uses: actions/upload-artifact@v7
         if: always()
@@ -125,6 +138,8 @@ jobs:
         run: |
           python -m scripts.build_eval_matrix --splits smoke --out reports/ci/eval_matrix
           cat reports/ci/eval_matrix.md >> "$GITHUB_STEP_SUMMARY"
+          python -m scripts.build_eval_matrix --batchwatch --out reports/ci/batchwatch_matrix
+          cat reports/ci/batchwatch_matrix.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -141,7 +156,8 @@ jobs:
             const fs = require('fs');
             const marker = '<!-- formlens-eval-gate -->';
             const sha = context.payload.pull_request.head.sha.slice(0, 7);
-            const body = `${marker}\n${fs.readFileSync('reports/smoke.md', 'utf8')}\n_Commit ${sha}, [run](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})._`;
+            const bw = fs.existsSync('reports/ci/batchwatch_gate.md') ? fs.readFileSync('reports/ci/batchwatch_gate.md', 'utf8') : '';
+            const body = `${marker}\n${fs.readFileSync('reports/smoke.md', 'utf8')}\n${bw}\n_Commit ${sha}, [run](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})._`;
             const { owner, repo } = context.repo;
             const issue_number = context.issue.number;
             const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
@@ -154,7 +170,7 @@ jobs:
 
       # Now turn the remembered exit code into the check's result: a red eval-gate blocks the merge.
       - name: Fail the check on regression
-        if: steps.smoke.outputs.code != '0'
+        if: steps.smoke.outputs.code != '0' || steps.bw.outputs.code != '0'
         run: |
-          echo "::error::eval gate failed (exit ${{ steps.smoke.outputs.code }}); see the table above"
+          echo "::error::eval gate failed (smoke exit ${{ steps.smoke.outputs.code }}, batchwatch exit ${{ steps.bw.outputs.code }}); see the tables above"
           exit 1

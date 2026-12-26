@@ -115,6 +115,25 @@ def metrics(A: Arrays, st: matcher.Settings, split: str) -> dict:
     return out
 
 
+def matrix_row(A: Arrays, st: matcher.Settings, split: str, latency_s: float | None):
+    """The BatchWatch matrix row: the same rates as metrics(), with bootstrap intervals over purchases."""
+    from app.evals.rows import Row
+    from app.evals.stats import bootstrap_rate
+    t = A.tiers(st)
+    n = len(A.pids)
+    best_truth, best_other = np.zeros(n, dtype=int), np.zeros(n, dtype=int)
+    np.maximum.at(best_truth, A.pi, np.where(A.is_truth, t, 0))
+    np.maximum.at(best_other, A.pi, np.where(~A.is_truth, t, 0))
+    pos = (A.split == split) & (A.kind == "positive")
+    neg = (A.split == split) & np.isin(A.kind, NEGATIVE)
+    b = best_truth[pos]
+    rates = {"recall_strong": bootstrap_rate(b == 3), "recall_possible": bootstrap_rate(b == 2),
+             "recall_strong_possible": bootstrap_rate(b >= 2), "recall_any": bootstrap_rate(b >= 1),
+             "false_alarms_per_100": bootstrap_rate(best_other[neg] >= 2)}
+    return Row("matching", "planted", split, rates, cost_inr=0.0, latency_s=latency_s,
+               params={k: str(v) for k, v in asdict(st).items()}, note="planted rows, no images (Phase 10)")
+
+
 def choose(A: Arrays, method: str) -> tuple[matcher.Settings, dict, list[dict]]:
     tried = []
     for (sim, diff), extra in itertools.product(GRID_PRODUCT, GRID[method]):
@@ -223,7 +242,9 @@ def main() -> None:
             pick = max(("confusion", "trigram"), key=lambda m: (val[m]["false_alarms_per_100_neg"] <= FA_LIMIT,
                                               val[m]["recall_strong_possible"], -val[m]["review_items_per_100"]))
             # cross-check: the production code path (matcher.run) proposes what the vectorised tiering says
+            t_run = time.time()
             run = matcher.run(conn, "purchases", chosen[pick], full=True)
+            latency_s = round((time.time() - t_run) / max(1, run["source_rows"]), 4)   # matcher seconds per purchase
             vec = A.tiers(chosen[pick])
             assert run["proposed"] == int((vec > 0).sum()), (run, int((vec > 0).sum()))
             lz = leading_zero_effect(conn, A, truth, feats, chosen[pick])
@@ -263,6 +284,9 @@ def main() -> None:
                 tracker.metrics({f"test_{k}": v for k, v in test[m].items() if not isinstance(v, dict)})
         tracker.metrics({f"leading_zero_{k}": v for k, v in lz.items() if not isinstance(v, dict)})
         tracker.artifacts(path)
+    from app.evals.rows import log_rows
+    log_rows(EXPERIMENT, "run_matching_eval", [matrix_row(A, chosen[pick], "test", latency_s)],
+             {"seed": a.seed, "chosen_method": pick}, enabled=not a.no_mlflow)
     print("\n".join(md))
     print(f"\n{path} ({time.time() - t0:.0f} s)")
 

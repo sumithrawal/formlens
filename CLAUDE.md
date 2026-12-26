@@ -82,3 +82,14 @@ a person. Design and source research: `docs/alerts.md`.
   direction after loading. Review API `/matches` (decision needs actor + reason; confirmed text carries the safety
   sentence). Eval `python -m scripts.run_matching_eval` builds planted rows in schema `bw_planted` from real alerts,
   drops it after (MLflow `batchwatch-matching`); never plant rows in the real tables.
+- Evals (Phase 11, `docs/batchwatch-evals.md`): every number carries one data tag (real | planted | synthetic |
+  generated; `app/evals/stats.py`, mixing raises `MixedTagsError`) and a 95% bootstrap interval (1,000 resamples,
+  fixed seed) with n. Matrix rows are MLflow child runs tagged `bw_row` + `data_tag` in experiments `batchwatch-*`
+  (`app/evals/rows.py`); `python -m scripts.build_eval_matrix --batchwatch` -> `reports/batchwatch_matrix.{md,csv}`,
+  empty cells say pending/skipped with the command that fills them. End-to-end `python -m scripts.run_e2e_eval`
+  (planted rows rendered by `scripts/e2e_render.py`, schema `bw_e2e`, dropped; `--photos data/photos` = real photos
+  with their labelled batches planted). Alert parsing + freshness: `python -m scripts.run_alert_evals`. CI gate
+  `python -m scripts.bw_gate` on the synthetic list `tests/fixtures/batchwatch/alerts.jsonl` (never real lists),
+  baseline `reports/baseline.json["batchwatch"]`, tolerance in `docs/ci-cd.md`. Drawn synthetic photos go to
+  `data/photos_synthetic/drawn/`; image-model photos (tag generated) to `data/photos_synthetic/` with labels
+  `data/labels/generated.jsonl`.

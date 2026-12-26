@@ -99,22 +99,34 @@ def fresh_batch(rng: random.Random, template: str) -> str:
                    for c in template)
 
 
-def create_schema(conn: psycopg.Connection) -> None:
-    conn.execute(f"DROP SCHEMA IF EXISTS {SCHEMA} CASCADE")
-    conn.execute(f"CREATE SCHEMA {SCHEMA}")
-    conn.execute(f"SET search_path = {SCHEMA}, public")
+def create_schema(conn: psycopg.Connection, schema: str = SCHEMA, copy_alerts: bool = True) -> None:
+    """A private copy of tables 004-006 in `schema` (search_path points there afterwards). copy_alerts=False
+    leaves quality_alerts empty, for a caller that loads its own (the CI fixture list)."""
+    conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+    conn.execute(f"CREATE SCHEMA {schema}")
+    conn.execute(f"SET search_path = {schema}, public")
     for m in MIGRATIONS:
         conn.execute(m.read_text())
-    conn.execute(f"INSERT INTO {SCHEMA}.quality_alerts SELECT * FROM public.quality_alerts")
-    conn.execute(f"SELECT setval('{SCHEMA}.quality_alerts_id_seq', (SELECT max(id) FROM {SCHEMA}.quality_alerts))")
-    conn.execute(f"""CREATE TABLE {SCHEMA}.truth (
+    if copy_alerts:
+        conn.execute(f"INSERT INTO {schema}.quality_alerts SELECT * FROM public.quality_alerts")
+        conn.execute(f"SELECT setval('{schema}.quality_alerts_id_seq', (SELECT max(id) FROM {schema}.quality_alerts))")
+    conn.execute(f"""CREATE TABLE {schema}.truth (
         purchase_id bigint PRIMARY KEY, split text NOT NULL, kind text NOT NULL, damage text,
         source_alert_id bigint, truth_alert_ids bigint[] NOT NULL DEFAULT '{{}}')""")
 
 
 def build(conn: psycopg.Connection, seed: int = 10, max_groups: int | None = None) -> dict[str, int]:
-    rng = random.Random(seed)
     create_schema(conn)
+    insert(conn, plan(conn, seed, max_groups), seed)
+    conn.commit()
+    return dict(conn.execute("SELECT split || ':' || kind, count(*) FROM truth GROUP BY 1 ORDER BY 1").fetchall())
+
+
+def plan(conn: psycopg.Connection, seed: int = 10, max_groups: int | None = None, *, damages: list[str] = DAMAGES,
+         only_split: str | None = None) -> list[dict]:
+    """The planted purchases (dicts) from the quality_alerts on the search_path. With only_split, groups of the
+    other split are skipped and max_groups counts groups of this split only (the e2e eval renders test only)."""
+    rng = random.Random(seed)
     rows = conn.execute("""SELECT id, product_raw, product_norm, brand_raw, batch_raw, batch_norm, exp_date, source
                            FROM quality_alerts WHERE batch_norm IS NOT NULL AND length(batch_norm) >= 4
                            ORDER BY id""").fetchall()
@@ -124,6 +136,8 @@ def build(conn: psycopg.Connection, seed: int = 10, max_groups: int | None = Non
         groups[r[5]].append(r)
     keys = sorted(groups)
     rng.shuffle(keys)
+    if only_split:
+        keys = [k for k in keys if split_of(k) == only_split]
     if max_groups:
         keys = keys[:max_groups]
     all_products = [(r[1], r[2], r[3]) for r in rows]
@@ -148,7 +162,7 @@ def build(conn: psycopg.Connection, seed: int = 10, max_groups: int | None = Non
         # truth: every row of the group about the same product (the PDF and the portal copy of one alert)
         truth = [r[0] for r in g if words & set(product_key(r[2]).split()) or r[0] == rid]
         zero_rows = [r for r in g if r[4] and r[4].strip().startswith("0") and r[0] in truth]
-        damage = DAMAGES[gi % len(DAMAGES)]
+        damage = damages[gi % len(damages)]
         b_raw, p_raw, exp = batch_raw, product_raw, exp_date
         if zero_rows and not batch_raw.strip().startswith("0"):
             damage, b_raw = "leading_zero", zero_rows[0][4]
@@ -185,6 +199,11 @@ def build(conn: psycopg.Connection, seed: int = 10, max_groups: int | None = Non
                 add(split, "easy", None, None, [], op_raw, None, k, None)
                 break
 
+    return purchases
+
+
+def insert(conn: psycopg.Connection, purchases: list[dict], seed: int) -> None:
+    """Planted purchases straight into purchases + truth (no image: the Phase 10 matching eval)."""
     from app.alerts.normalise import product_norm
     for i, p in enumerate(purchases):
         sha = hashlib.sha256(f"planted-{seed}-{i}".encode()).hexdigest()
@@ -196,13 +215,10 @@ def build(conn: psycopg.Connection, seed: int = 10, max_groups: int | None = Non
              p["batch_raw"], batch_norm(p["batch_raw"]), p["exp_date"], Jsonb({"planted": True}))).fetchone()[0]
         conn.execute("INSERT INTO truth VALUES (%s, %s, %s, %s, %s, %s)",
                      (pid, p["split"], p["kind"], p["damage"], p["src"], p["truth"]))
-    conn.commit()
-    counts = dict(conn.execute("SELECT split || ':' || kind, count(*) FROM truth GROUP BY 1 ORDER BY 1").fetchall())
-    return counts
 
 
-def drop(conn: psycopg.Connection) -> None:
-    conn.execute(f"DROP SCHEMA IF EXISTS {SCHEMA} CASCADE")
+def drop(conn: psycopg.Connection, schema: str = SCHEMA) -> None:
+    conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
     conn.commit()
 
 

@@ -2,6 +2,11 @@
 
     python -m scripts.build_eval_matrix                       # reports/eval_matrix.{md,csv,png}
     python -m scripts.build_eval_matrix --splits smoke --out reports/ci/eval_matrix    # CI
+    python -m scripts.build_eval_matrix --batchwatch          # reports/batchwatch_matrix.{md,csv}
+
+BatchWatch (--batchwatch): one row per (stage, data tag), each the newest child run tagged bw_row in an
+experiment named batchwatch-* (app/evals/rows.py). Tags are never combined. A cell with no run says
+"pending" (or "skipped") with the exact command that fills it.
 
 Reads the newest child run of experiment "formlens-cascade" for each (matrix_row, split) tag
 pair (docs/mlflow.md), so every number traces to one run, its params and its git SHA. Rows that
@@ -171,11 +176,150 @@ def heatmap(tables: dict[str, list[dict]], path: Path) -> None:
     plt.close(fig)
 
 
+# ---------- BatchWatch ----------
+LABEL = "python -m scripts.label_purchases"
+BW_EXPECTED = [  # (bw_row, data tag, command that fills it, why it may be empty)
+    ("alert parsing", "real", "python -m scripts.run_alert_evals", "pending"),
+    *[(f"purchase reading: {t}", tag, cmd, why) for t in ("bill", "strip", "carton", "pdf_invoice")
+      for tag, cmd, why in (("real", f"{LABEL} && python -m scripts.run_purchase_eval", "pending: no real data"),
+                            ("synthetic", "python -m scripts.run_purchase_eval --synthetic", "pending"),
+                            ("generated", "python -m scripts.run_purchase_eval --generated",
+                             "skipped: no data/labels/generated.jsonl yet"))],
+    ("matching", "planted", "python -m scripts.run_matching_eval", "pending"),
+    *[(f"end-to-end: {t}", tag, cmd, why) for t in ("bill", "strip", "all")
+      for tag, cmd, why in (("planted", "python -m scripts.run_e2e_eval", "pending"),
+                            ("real", f"{LABEL} && python -m scripts.run_e2e_eval --photos data/photos",
+                             "pending: no real data"))],
+    ("freshness", "real", "python -m scripts.run_matcher --direction alerts && python -m scripts.run_alert_evals",
+     "pending: no alerts-direction re-check yet"),
+    ("photo-type", "real", "Phase 9b (photo-type classifier) is not built yet", "pending 9b"),
+]
+
+
+def fetch_batchwatch() -> dict[tuple[str, str], dict]:
+    """{(bw_row, data_tag): run} from every experiment named batchwatch-*; newest run wins."""
+    os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
+    import mlflow
+    mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", DEFAULT_URI))
+    exps = [e.experiment_id for e in mlflow.search_experiments(filter_string="name LIKE 'batchwatch-%'")]
+    out: dict[tuple[str, str], dict] = {}
+    if not exps:
+        return out
+    runs = mlflow.search_runs(exps, filter_string="tags.level = 'child'", order_by=["attributes.start_time DESC"],
+                              output_format="list", max_results=50000)
+    for r in runs:
+        row, tag = r.data.tags.get("bw_row"), r.data.tags.get("data_tag")
+        if row and tag and (row, tag) not in out:
+            out[(row, tag)] = {"metrics": r.data.metrics, "params": r.data.params, "run_id": r.info.run_id,
+                               "git_sha": r.data.params.get("git_sha", "?"), "split": r.data.tags.get("split", "-")}
+    return out
+
+
+def _rate_keys(metrics: dict) -> list[str]:
+    from app.evals.rows import METRIC_LABELS
+    keys = [k for k in METRIC_LABELS if k in metrics]
+    return keys + sorted(k for k in metrics if f"{k}_lo" in metrics and k not in keys)
+
+
+def bw_cells(found: dict) -> list[dict]:
+    """One dict per matrix row (expected rows first, then any other logged row), long-form metrics included."""
+    from app.evals.rows import METRIC_LABELS
+    seen, out = set(), []
+    order = BW_EXPECTED + [(r, t, "", "") for (r, t) in sorted(found) if (r, t) not in {(a, b) for a, b, *_ in BW_EXPECTED}]
+    for row, tag, cmd, why in order:
+        if (row, tag) in seen:
+            continue
+        seen.add((row, tag))
+        src = found.get((row, tag))
+        if not src:
+            out.append({"row": row, "data_tag": tag, "status": why, "command": cmd, "n": None, "metrics": [],
+                        "cost_inr": None, "latency_s": None, "git_sha": "", "run_id": "", "split": ""})
+            continue
+        m = src["metrics"]
+        mets = []
+        for k in _rate_keys(m):
+            label, scale, digits = METRIC_LABELS.get(k, (k, 1, 3))
+            mets.append({"metric": k, "label": label, "value": m[k], "lo": m.get(f"{k}_lo"), "hi": m.get(f"{k}_hi"),
+                         "n": int(m.get(f"{k}_n", 0)), "scale": scale, "digits": digits})
+        out.append({"row": row, "data_tag": tag, "status": "measured", "command": cmd,
+                    "n": max((x["n"] for x in mets), default=None), "metrics": mets, "cost_inr": m.get("cost_inr"),
+                    "latency_s": m.get("latency_s"), "git_sha": src["git_sha"], "run_id": src["run_id"],
+                    "split": src["split"], "note": src["params"].get("note", "")})
+    return out
+
+
+def _fmt_metric(x: dict) -> str:
+    f = f"{{:.{x['digits']}f}}"
+    v = f.format(x["value"] * x["scale"])
+    ci = (f" [{f.format(x['lo'] * x['scale'])}–{f.format(x['hi'] * x['scale'])}]"
+          if x["lo"] is not None and x["hi"] is not None else "")
+    return f"{x['label']} {v}{ci} (n={x['n']})"
+
+
+def bw_markdown(cells: list[dict]) -> str:
+    out = ["# BatchWatch evaluation matrix", "",
+           "Built by `python -m scripts.build_eval_matrix --batchwatch` from MLflow experiments `batchwatch-*` (newest "
+           "child run per row and data tag). Data tags are never averaged together: real, planted (real alert rows "
+           "turned into purchases with a known answer), synthetic (drawn images), generated (image-model images). "
+           "Brackets: 95% bootstrap interval, 1,000 resamples, fixed seed; n = items in the denominator.", "",
+           "| Row | Data tag | n | Metrics [95% CI] | Cost ₹/item | Latency s/item | Git SHA |",
+           "|---|---|---:|---|---:|---:|---|"]
+    for c in cells:
+        if c["status"] != "measured":
+            out.append(f"| {c['row']} | {c['data_tag']} | – | {c['status']}: `{c['command']}` | – | – | – |")
+            continue
+        mets = "<br>".join(_fmt_metric(x) for x in c["metrics"])
+        cost = "–" if c["cost_inr"] is None else f"{c['cost_inr']:.2f}"
+        lat = "–" if c["latency_s"] is None else f"{c['latency_s']:.3g}"
+        out.append(f"| {c['row']} | {c['data_tag']} | {c['n']} | {mets} | {cost} | {lat} | `{c['git_sha'][:12]}` |")
+    out += ["", "## Notes", "",
+            "- alert parsing: cross-checks between sources (PDF vs portal, parse rates), not accuracy against a gold "
+            "label; no hand-labelled gold exists for the lists.",
+            "- matching (planted): rows without images, Phase 10 test split, thresholds chosen on validation.",
+            "- end-to-end (planted): the same planted rows printed on drawn bills and strips, degraded (blur, rotation, "
+            "perspective, glare, JPEG), then Stage 0 → OCR → purchases → matcher. Drawn text: an upper bound for photos.",
+            "- false alarms /100 clean: strong or possible matches on purchases that are on no list, per 100 such "
+            "purchases. Recall counts a positive once, at its best tier.",
+            "- Cost is 0 everywhere: Stage 2 (paid vision) is off for purchases. Latency: median per item (reading: "
+            "per upload; matching: matcher seconds per purchase).",
+            "- Run ids per cell: the CSV.", ""]
+    return "\n".join(out)
+
+
+def bw_csv(cells: list[dict], path: Path) -> None:
+    cols = ["row", "data_tag", "split", "status", "metric", "value", "lo", "hi", "n", "cost_inr", "latency_s",
+            "git_sha", "run_id", "command"]
+    with open(path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=cols)
+        w.writeheader()
+        for c in cells:
+            base = {k: c.get(k) for k in ("row", "data_tag", "split", "status", "cost_inr", "latency_s", "git_sha",
+                                          "run_id", "command")}
+            if not c["metrics"]:
+                w.writerow(base)
+            for x in c["metrics"]:
+                w.writerow({**base, **{k: x[k] for k in ("metric", "value", "lo", "hi", "n")}})
+
+
+def main_batchwatch(out: Path) -> None:
+    cells = bw_cells(fetch_batchwatch())
+    out.parent.mkdir(parents=True, exist_ok=True)
+    md = bw_markdown(cells)
+    out.with_suffix(".md").write_text(md)
+    bw_csv(cells, out.with_suffix(".csv"))
+    print(md)
+    print(f"Saved {out}.md, .csv")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--batchwatch", action="store_true", help="the BatchWatch matrix (experiments batchwatch-*)")
     ap.add_argument("--splits", nargs="+", default=["validation", "test"])
     ap.add_argument("--out", type=Path, default=Path("reports/eval_matrix"), help="path stem for .md/.csv/.png")
     args = ap.parse_args()
+    if args.batchwatch:
+        main_batchwatch(args.out if args.out != Path("reports/eval_matrix") else Path("reports/batchwatch_matrix"))
+        return
 
     found = fetch(args.splits + ["validation"])          # consistency is logged on validation
     tables = {s: assemble(found, s) for s in args.splits}

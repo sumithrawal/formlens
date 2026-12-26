@@ -212,7 +212,7 @@ def read_photo(data: bytes, input_type: str, cfg: dict[str, Any], *, vision: Vis
     cleaned = cv2.imdecode(np.frombuffer(clean_image(data), np.uint8), cv2.IMREAD_GRAYSCALE)
     reads = qrmod.decode(cleaned)
     code = qrmod.best(reads)
-    prep = preprocess_photo(data, input_type, cfg.get("preprocess", {}))
+    prep = preprocess_photo(data, input_type, cfg.get("preprocess", {}), cfg.get("blur_threshold", 100.0))
     steps = [f"qr: {code.kind} ({code.decoder})" if code else "qr: none found", *prep.steps]
     res = PurchaseRead(sha, input_type, [], steps, qrmod.as_dict(code))
     qr_items = _qr_reads(code)

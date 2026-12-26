@@ -31,5 +31,66 @@
   "87332450",
   "87093315_87093318",
   "86079776_9777"
- ]
+ ],
+ "batchwatch": {
+  "matching": {
+   "recall_strong": {
+    "value": 0.686,
+    "lo": 0.6033,
+    "hi": 0.7686,
+    "n": 121
+   },
+   "recall_strong_possible": {
+    "value": 0.9256,
+    "lo": 0.876,
+    "hi": 0.9669,
+    "n": 121
+   },
+   "recall_any": {
+    "value": 0.9256,
+    "lo": 0.876,
+    "hi": 0.9669,
+    "n": 121
+   },
+   "false_alarms_per_100": {
+    "value": 0.0142,
+    "lo": 0.0,
+    "hi": 0.033,
+    "n": 212
+   }
+  },
+  "end_to_end": {
+   "recall_strong": {
+    "value": 0.275,
+    "lo": 0.1321,
+    "hi": 0.4243,
+    "n": 40
+   },
+   "recall_strong_possible": {
+    "value": 0.275,
+    "lo": 0.1321,
+    "hi": 0.4243,
+    "n": 40
+   },
+   "recall_any": {
+    "value": 0.275,
+    "lo": 0.1321,
+    "hi": 0.4243,
+    "n": 40
+   },
+   "false_alarms_per_100": {
+    "value": 0.0143,
+    "lo": 0.0,
+    "hi": 0.0462,
+    "n": 70
+   }
+  },
+  "seed": 10,
+  "e2e_groups": 40,
+  "fixture": "tests/fixtures/batchwatch/alerts.jsonl",
+  "tolerance": {
+   "recall_drop": 0.05,
+   "fa_rise_per_100": 1.0
+  }
+ }
 }
