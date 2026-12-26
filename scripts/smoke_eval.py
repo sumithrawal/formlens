@@ -266,7 +266,9 @@ def main() -> int:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(result, indent=1) + "\n")
     if args.write_baseline:
-        args.baseline.write_text(json.dumps(result, indent=1) + "\n")
+        old = json.loads(args.baseline.read_text()) if args.baseline.exists() else {}
+        keep = {k: old[k] for k in ("batchwatch",) if k in old}    # scripts/bw_gate.py owns that part
+        args.baseline.write_text(json.dumps({**result, **keep}, indent=1) + "\n")
         print(f"Wrote the new baseline {args.baseline}")
     baseline = json.loads(args.baseline.read_text()) if args.baseline.exists() else None
     fails = gate(result, baseline)

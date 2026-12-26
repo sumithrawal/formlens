@@ -1,0 +1,7 @@
+# PyTorch for the photo-type classifier (app/routing/photo_type.py, scripts/train_photo_type.py), CPU builds
+# only: the default index would pull the multi-GB CUDA build. Installed by its own pip command (an
+# --index-url here applies to the whole pip call, so it can't be -r included from requirements.txt):
+#   pip install -r requirements-torch.txt
+--index-url https://download.pytorch.org/whl/cpu
+torch==2.16.0+cpu
+torchvision==0.29.2+cpu

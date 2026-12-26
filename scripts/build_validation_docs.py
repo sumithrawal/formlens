@@ -4,7 +4,7 @@
     python -m scripts.build_validation_docs --junit reports/ci/junit.xml
 
 - requirements.md   from docs/validation/requirements.yaml (the single source)
-- traceability.md   requirement -> test(s) -> result in the given junit file -> evidence
+- traceability.md   requirement -> test(s) -> result in the given junit file -> metric / gate -> evidence
 - changelog.md      from git tags (annotated, oldest first) + the history of reports/baseline.json
 
 In CI the run URL is filled in from GITHUB_* variables; locally it says "local run".
@@ -78,6 +78,8 @@ def requirements_md(reqs: list[dict]) -> str:
              "behaviour that tests check. *performance*: a measured target, with evidence instead of a unit test.", ""]
     for r in reqs:
         lines += [f"## {r['id']}: {r['title']}", "", f"*{r['kind']}*. {r['text']}", ""]
+        if r.get("gate"):
+            lines += [f"Metric / gate: {r['gate']}", ""]
         if r.get("status"):
             lines += [f"**Status:** {r['status']}", ""]
     return "\n".join(lines)
@@ -96,7 +98,7 @@ def traceability_md(reqs: list[dict], results: dict[str, list[str]], junit: Path
     perf = [r for r in reqs if r["kind"] == "performance"]
     for r in perf:
         lines += [f"- {r['id']}, {r['title']}: {r.get('status', '')}"]
-    lines += ["", "| Req | Requirement | Test | Result | Evidence |", "|---|---|---|---|---|"]
+    lines += ["", "| Req | Requirement | Test | Result | Metric / gate | Evidence |", "|---|---|---|---|---|---|"]
     for r in reqs:
         evidence = "; ".join(f"`{e}`" if "/" in e and " " not in e else e for e in r.get("evidence", []))
         tests = r["tests"] or [None]
@@ -105,7 +107,7 @@ def traceability_md(reqs: list[dict], results: dict[str, list[str]], junit: Path
             lines.append(f"| {r['id'] if first else ''} | {r['title'] if first else ''} | "
                          f"{'`' + t.split('/', 1)[1] + '`' if t else 'none: measured'} | "
                          f"{result_of(t, results) if t else r.get('status', '').split('.')[0]} | "
-                         f"{evidence if first else ''} |")
+                         f"{r.get('gate', '') if first else ''} | {evidence if first else ''} |")
     lines += ["", "Result per test: passed (all its parametrised cases) / failed / skipped / not found. "
               "A skipped test (for example a database test without Postgres) does not count as passing.", ""]
     return "\n".join(lines), counts

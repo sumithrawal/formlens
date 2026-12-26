@@ -1,0 +1,15 @@
+{
+  "kind": "torch",
+  "arch": "tiny",
+  "labels": [
+    "bill",
+    "strip",
+    "carton",
+    "other"
+  ],
+  "temperature": 1.0,
+  "threshold": 0.5,
+  "data_tag": "synthetic",
+  "method": "test fixture (random weights)",
+  "note": "tests only"
+}

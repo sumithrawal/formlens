@@ -101,3 +101,37 @@ template_memory:
   zones:
     image: {reuse: 0.0, partial: 0.0394}   # picked on validation 2026-12-25: no reuse distance reaches 0.95 precision
     text: {reuse: 0.0, partial: 0.0}        # no partial distance reaches a 0.5 hit rate either
+
+# BatchWatch purchases (docs/purchases.md). Photos of bills, strips and cartons; PDF invoices.
+purchases:
+  # Stage 0 additions. Each step runs only for the listed input types; every step that ran is
+  # stored in purchases.preprocess_steps.
+  preprocess:
+    perspective: {enabled: true, types: [bill], min_area_frac: 0.2}
+    deskew: {enabled: true, types: [bill, carton]}
+    highlight_mask: {enabled: true, types: [strip], threshold: 240, grow: 5, max_frac: 0.25}
+    clahe: {enabled: true, types: [strip, carton], clip_limit: 2.0, tile: 8}
+  # Stage 2 for purchases is OFF until you choose a model and a budget: every upload would be a
+  # paid call. Set e.g. vision_model: meta/muse-ember-1.1 (a model id from vision.models above).
+  vision_model: null
+  # Confidences are raw (uncalibrated) until labelled purchases exist to fit a calibrator on;
+  # nothing is machine-accepted on them. Every purchase row goes to a person in Phase 12.
+  # Stage A for bills (app/purchases/templates.py): cosine distance zones on CLIP image embeddings.
+  # Both 0.0 = no reuse / no partial until real repeat bills are labelled (synthetic bills are far
+  # cleaner and more alike than real ones; a threshold picked on them would not transfer).
+  template_memory: {reuse: 0.0, partial: 0.0}
+
+# BatchWatch matching (app/matching/matcher.py, docs/matching.md). Chosen on the VALIDATION half of the
+# planted set (scripts/run_matching_eval.py): highest strong+possible recall with <= 1 false alarm per
+# 100 negative purchases. method confusion = confusion-weighted edit distance (0/O, 1/I/L, 5/S, 8/B,
+# 2/Z, 6/G cost 0.25); max_cost 0.25 = "one cheap batch edit" (the tier rule).
+# 2026-12-26 follow-up (same rule, ties broken by the default review queue, hard_2swap negatives added):
+# max_cost 0.5 makes 99.4% of unlisted batches two swaps from a listed one "possible" (21.9 false alarms per
+# 100 negatives on validation), so the rule keeps 0.25. A two-swap match could only ever be "possible"
+# (tier(): strong needs the exact batch). product_different 0.2 -> 0.3: same recall, fewer queue items.
+matching:
+  method: confusion
+  max_cost: 0.25
+  trgm_batch: 0.7            # used only if method: trigram
+  product_similar: 0.8
+  product_different: 0.3

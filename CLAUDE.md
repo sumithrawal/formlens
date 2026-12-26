@@ -1,4 +1,10 @@
-# FormLens
+# BatchWatch
+
+BatchWatch (v1.0.0) checks household medicine purchases against India's NSQ / spurious lists. Its extraction
+engine is the FormLens cascade below; the Python package stays `app/`, the repository stays `formlens`, and the
+image is `ghcr.io/sumithrawal/batchwatch` (`docs/ci-cd.md`). Release notes: `CHANGELOG.md`.
+
+## FormLens engine
 
 Photo of a form → proposed template → human review → validated entries in Postgres.
 Run: `docker compose up -d`, `uvicorn app.main:app --reload`; test: `.venv/bin/pytest -q`
@@ -54,3 +60,52 @@ Cost-aware extraction cascade (branch `cascade`): read the design before changin
 - Validation pack `docs/validation/` (validation-style, not a GAMP 5 / Part 11 claim): edit
   `requirements.yaml`, then `python -m scripts.build_validation_docs --junit <junit.xml>`; a requirement must
   name existing passing tests. Phase tags `phase-N` feed the change log.
+
+## BatchWatch (branch `batch-watch`)
+
+Household medicine purchases checked against India's NSQ / spurious drug lists; every possible match goes to
+a person. Design and source research: `docs/alerts.md`.
+- Alert lists: migration 004 `quality_alerts` (raw + normalised columns, natural key, trigram indexes).
+  `python -m scripts.fetch_alerts` (polite, cached in `data/alerts/raw/`, git-ignored; manual files welcome)
+  then `python -m scripts.load_alerts` (idempotent, report in `data/alerts/reports/`).
+- Normalisation of batches and dates lives only in `app/alerts/normalise.py`; parsers in `app/alerts/sources.py`.
+- Regulator content needs permission to reproduce: never commit downloaded lists; fixtures are synthetic.
+- Monthly timer `deploy/systemd/batchwatch-alerts.timer` is not enabled; ask before installing it.
+- Purchases (Phase 9, `docs/purchases.md`): migration 005 `purchases` (one row per medicine; no patient/doctor columns),
+  `app/purchases/` (QR first via `qr.py`, never fetch a QR URL; Stage 0 photo steps in `app/cascade/preprocess.py`
+  switched in `cascade.yaml` `purchases:`; bills redacted before storing or Stage 2). Batch/product/date normalisation
+  for purchases also comes only from `app/alerts/normalise.py`. API `POST /purchases`, `GET /purchases/{id}`.
+  Stage 2 for purchases is off (`vision_model: null`); confidences are uncalibrated, so nothing is machine-accepted.
+  Real photos `data/photos/{bill,strip,carton,other,pdf}/<type>_<item>_<nn>_<shot>.jpg` (folder = input type,
+  other/ skipped, `_original/` + `_unclear/` never read, `manifest.csv` gives source/tag, `groups.csv` from the names; `app/purchases/photos.py`) + labels `data/labels/` stay on the box (git-ignored); label with
+  `python -m scripts.label_purchases`, eval `python -m scripts.run_purchase_eval [--synthetic] [--templates]`
+  (MLflow `batchwatch-purchases`). Tests use generated fixtures only (`scripts/synth_purchases.py`).
+- Matching (Phase 10, `docs/matching.md`): migration 006 `matches` (tier strong/possible/weak, reasons jsonb,
+  UNIQUE pair), `match_events` (append-only, trigger blocks UPDATE/DELETE/TRUNCATE; corrections are new events),
+  `matcher_runs` (watermarks). `app/matching/matcher.py` proposes only, never confirms; settings in `cascade.yaml`
+  `matching:` (confusion-weighted batch cost, chosen on the planted validation split). Run
+  `python -m scripts.run_matcher [--direction purchases|alerts] [--full]`; the monthly script runs the alerts
+  direction after loading. Review API `/matches` (decision needs actor + reason; confirmed text carries the safety
+  sentence). Eval `python -m scripts.run_matching_eval` builds planted rows in schema `bw_planted` from real alerts,
+  drops it after (MLflow `batchwatch-matching`); never plant rows in the real tables.
+- Evals (Phase 11, `docs/batchwatch-evals.md`): every number carries one data tag (real | planted | synthetic |
+  generated; `app/evals/stats.py`, mixing raises `MixedTagsError`) and a 95% bootstrap interval (1,000 resamples,
+  fixed seed) with n. Matrix rows are MLflow child runs tagged `bw_row` + `data_tag` in experiments `batchwatch-*`
+  (`app/evals/rows.py`); `python -m scripts.build_eval_matrix --batchwatch` -> `reports/batchwatch_matrix.{md,csv}`,
+  empty cells say pending/skipped with the command that fills them. End-to-end `python -m scripts.run_e2e_eval`
+  (planted rows rendered by `scripts/e2e_render.py`, schema `bw_e2e`, dropped; `--photos data/photos` = real photos
+  with their labelled batches planted). Alert parsing + freshness: `python -m scripts.run_alert_evals`. CI gate
+  `python -m scripts.bw_gate` on the synthetic list `tests/fixtures/batchwatch/alerts.jsonl` (never real lists),
+  baseline `reports/baseline.json["batchwatch"]`, tolerance in `docs/ci-cd.md`. Drawn synthetic photos go to
+  `data/photos_synthetic/drawn/`; image-model photos (tag generated) to `data/photos_synthetic/gemini/<type>/` (sorted 2026-12-26, `manifest.csv`) with labels
+  `data/labels/generated.jsonl`.
+- Photo type (Phase 9b, `docs/photo-type.md`): `app/routing/photo_type.py` sits in front of `POST /purchases` (not PDFs).
+  Shadow mode while only `models/photo_type/candidate/` exists: the declared type wins, the guess is logged in
+  `preprocess_steps` + the response. With `champion/`: "other", low confidence or a contradicted declared type ->
+  `status: needs_user_label`, nothing stored. Train/eval `python -m scripts.train_photo_type --tag synthetic|generated|real`
+  (A CLIP zero-shot, B CLIP + logistic regression, C MobileNetV3-small; split 60/20/20 by group; T + threshold on
+  validation; MLflow `batchwatch-photo-type`, registry `photo-type` alias candidate only). Champion needs a real-photo
+  run that meets the rule written in the doc; never promote on synthetic/generated. Torch: `requirements-torch.txt`
+  (CPU index, pinned). Tests use `tests/fixtures/photo_type/tiny/` only.
+- Stage 0 rejection is never silent: `POST /purchases` returns `status: needs_retake` (blur score + advice) and stores
+  nothing. `GET /matches` lists strong + possible by default (weak needs `tier=weak`). Risk notes: `docs/risk.md`.

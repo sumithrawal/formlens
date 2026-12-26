@@ -17,9 +17,7 @@ def _db_up() -> bool:
         return False
 
 
-@pytest.fixture(scope="module")
-def test_db_url():
-    """A throwaway database with every migration applied; dropped afterwards."""
+def _throwaway_db():
     if not _db_up():
         pytest.skip("Postgres not reachable")
     name = f"formlens_test_{uuid.uuid4().hex[:8]}"
@@ -33,9 +31,31 @@ def test_db_url():
         admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
 
 
+@pytest.fixture(scope="module")
+def test_db_url():
+    """A throwaway database with every migration applied; dropped afterwards."""
+    yield from _throwaway_db()
+
+
+@pytest.fixture
+def fresh_db_url():
+    """Like test_db_url but one per test: for code that commits (the matcher), so tests can't see each other."""
+    yield from _throwaway_db()
+
+
 @pytest.fixture
 def conn(test_db_url):
     """One transaction per test, rolled back at the end, so tests can't affect each other."""
     with psycopg.connect(test_db_url) as c:
         yield c
         c.rollback()
+
+
+@pytest.fixture(autouse=True)
+def _no_local_photo_type_model(tmp_path_factory, monkeypatch):
+    """Tests never pick up a model trained on this box (models/photo_type/): no classifier unless a test adds one."""
+    from app.routing import photo_type
+    monkeypatch.setattr(photo_type, "ROOT", tmp_path_factory.mktemp("no_photo_type"))
+    photo_type._cache.clear()
+    yield
+    photo_type._cache.clear()

@@ -16,3 +16,14 @@ reports/ci/
 mlflow-ci.db
 mlruns/
 mlartifacts/
+data/alerts/
+# BatchWatch purchases: real photos and their labels stay on this box (people's medicines).
+data/photos/
+data/labels/
+data/photos_synthetic/
+reports/purchases/
+reports/matching/
+reports/e2e/
+# Photo-type: the real-photo manifest names people's photos; trained models stay local.
+reports/photo_type/manifest_real.csv
+reports/photo_type/models_*/

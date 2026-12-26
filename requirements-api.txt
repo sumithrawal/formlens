@@ -11,3 +11,7 @@ numpy
 opencv-python-headless
 pytesseract
 scikit-learn
+# BatchWatch: PDF alert lists and PDF invoices (POST /purchases). AGPL-3.0: fine for this private tool; see docs/alerts.md.
+pymupdf
+# QR fallback decoder (OpenCV is tried first); needs the system library libzbar0t64 (Dockerfile, CI).
+pyzbar

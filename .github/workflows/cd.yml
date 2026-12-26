@@ -1,10 +1,11 @@
-# CD: every push to main builds the API image and pushes it to GitHub Container Registry.
+# CD: every push to main (and every v* tag) builds the BatchWatch API image and pushes it to GitHub Container Registry.
 # The box then pulls it (scripts/deploy.sh): GitHub never needs a way into the box.
 name: CD
 
 on:
   push:
     branches: [main]
+    tags: ["v*"]                     # a release tag also gets its own image tag (v1.0.0 -> :1.0.0)
 
 # One build at a time for main; a newer push waits rather than racing the older one to :latest.
 concurrency:
@@ -34,10 +35,11 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ghcr.io/sumithrawal/formlens
+          images: ghcr.io/sumithrawal/batchwatch
           tags: |
             type=raw,value=${{ github.sha }}
             type=raw,value=latest
+            type=semver,pattern={{version}}
 
       # Build from the Dockerfile and push. Layers are cached in GitHub Actions' cache, so a
       # code-only change skips the slow apt / pip layers.
