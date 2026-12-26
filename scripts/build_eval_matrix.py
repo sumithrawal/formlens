@@ -262,7 +262,7 @@ def bw_markdown(cells: list[dict]) -> str:
            "child run per row and data tag). Data tags are never averaged together: real, planted (real alert rows "
            "turned into purchases with a known answer), synthetic (drawn images), generated (image-model images). "
            "Brackets: 95% bootstrap interval, 1,000 resamples, fixed seed; n = items in the denominator.", "",
-           "| Row | Data tag | n | Metrics [95% CI] | Cost ₹/item | Latency s/item | Git SHA |",
+           "| Row | Data tag | largest n | Metrics [95% CI] (n each) | Cost ₹/item | Latency s/item | Git SHA |",
            "|---|---|---:|---|---:|---:|---|"]
     for c in cells:
         if c["status"] != "measured":

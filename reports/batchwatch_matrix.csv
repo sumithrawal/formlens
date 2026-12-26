@@ -1,0 +1,51 @@
+row,data_tag,split,status,metric,value,lo,hi,n,cost_inr,latency_s,git_sha,run_id,command
+alert parsing,real,all,measured,pdf_batch_on_portal,0.9964,0.9933,0.9988,1645,0.0,,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,f81c2a8a30f74fb1b8bc04fcecc33f9f,python -m scripts.run_alert_evals
+alert parsing,real,all,measured,exp_parsed,0.9961,0.995,0.9973,9345,0.0,,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,f81c2a8a30f74fb1b8bc04fcecc33f9f,python -m scripts.run_alert_evals
+alert parsing,real,all,measured,batch_present,0.9947,0.9932,0.996,9537,0.0,,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,f81c2a8a30f74fb1b8bc04fcecc33f9f,python -m scripts.run_alert_evals
+purchase reading: bill,real,,pending: no real data,,,,,,,,,,python -m scripts.label_purchases && python -m scripts.run_purchase_eval
+purchase reading: bill,synthetic,all,measured,batch_accuracy,1.0,1.0,1.0,44,0.0,1.76,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,a27ac72ceb324c6e9fda429195bf3451,python -m scripts.run_purchase_eval --synthetic
+purchase reading: bill,synthetic,all,measured,exp_accuracy,0.9318,0.8604,1.0,44,0.0,1.76,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,a27ac72ceb324c6e9fda429195bf3451,python -m scripts.run_purchase_eval --synthetic
+purchase reading: bill,synthetic,all,measured,product_accuracy,0.9773,0.9231,1.0,44,0.0,1.76,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,a27ac72ceb324c6e9fda429195bf3451,python -m scripts.run_purchase_eval --synthetic
+purchase reading: bill,generated,,skipped: no data/labels/generated.jsonl yet,,,,,,,,,,python -m scripts.run_purchase_eval --generated
+purchase reading: strip,real,,pending: no real data,,,,,,,,,,python -m scripts.label_purchases && python -m scripts.run_purchase_eval
+purchase reading: strip,synthetic,all,measured,batch_accuracy,1.0,1.0,1.0,6,0.0,1.16,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,2088e9029fc841d991e7ed751fdc3d4b,python -m scripts.run_purchase_eval --synthetic
+purchase reading: strip,synthetic,all,measured,exp_accuracy,1.0,1.0,1.0,6,0.0,1.16,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,2088e9029fc841d991e7ed751fdc3d4b,python -m scripts.run_purchase_eval --synthetic
+purchase reading: strip,synthetic,all,measured,product_accuracy,1.0,1.0,1.0,6,0.0,1.16,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,2088e9029fc841d991e7ed751fdc3d4b,python -m scripts.run_purchase_eval --synthetic
+purchase reading: strip,generated,,skipped: no data/labels/generated.jsonl yet,,,,,,,,,,python -m scripts.run_purchase_eval --generated
+purchase reading: carton,real,,pending: no real data,,,,,,,,,,python -m scripts.label_purchases && python -m scripts.run_purchase_eval
+purchase reading: carton,synthetic,all,measured,batch_accuracy,1.0,1.0,1.0,6,0.0,1.01,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,00e06d3d2d6c49d08e46a07edf82aad4,python -m scripts.run_purchase_eval --synthetic
+purchase reading: carton,synthetic,all,measured,exp_accuracy,1.0,1.0,1.0,6,0.0,1.01,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,00e06d3d2d6c49d08e46a07edf82aad4,python -m scripts.run_purchase_eval --synthetic
+purchase reading: carton,synthetic,all,measured,product_accuracy,1.0,1.0,1.0,6,0.0,1.01,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,00e06d3d2d6c49d08e46a07edf82aad4,python -m scripts.run_purchase_eval --synthetic
+purchase reading: carton,generated,,skipped: no data/labels/generated.jsonl yet,,,,,,,,,,python -m scripts.run_purchase_eval --generated
+purchase reading: pdf_invoice,real,,pending: no real data,,,,,,,,,,python -m scripts.label_purchases && python -m scripts.run_purchase_eval
+purchase reading: pdf_invoice,synthetic,all,measured,batch_accuracy,1.0,1.0,1.0,9,0.0,0.25,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,2d030bf5f1164fa798ca0902c8969b03,python -m scripts.run_purchase_eval --synthetic
+purchase reading: pdf_invoice,synthetic,all,measured,exp_accuracy,1.0,1.0,1.0,9,0.0,0.25,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,2d030bf5f1164fa798ca0902c8969b03,python -m scripts.run_purchase_eval --synthetic
+purchase reading: pdf_invoice,synthetic,all,measured,product_accuracy,1.0,1.0,1.0,9,0.0,0.25,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,2d030bf5f1164fa798ca0902c8969b03,python -m scripts.run_purchase_eval --synthetic
+purchase reading: pdf_invoice,generated,,skipped: no data/labels/generated.jsonl yet,,,,,,,,,,python -m scripts.run_purchase_eval --generated
+matching,planted,test,measured,recall_strong,0.673,0.6586,0.688,3612,0.0,0.0017,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,af77b2b33604491eae27b0ed2f9c85d2,python -m scripts.run_matching_eval
+matching,planted,test,measured,recall_possible,0.2431,0.2292,0.2569,3612,0.0,0.0017,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,af77b2b33604491eae27b0ed2f9c85d2,python -m scripts.run_matching_eval
+matching,planted,test,measured,recall_strong_possible,0.9161,0.9073,0.925,3612,0.0,0.0017,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,af77b2b33604491eae27b0ed2f9c85d2,python -m scripts.run_matching_eval
+matching,planted,test,measured,recall_any,0.9161,0.9073,0.925,3612,0.0,0.0017,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,af77b2b33604491eae27b0ed2f9c85d2,python -m scripts.run_matching_eval
+matching,planted,test,measured,false_alarms_per_100,0.0064,0.0045,0.0084,6275,0.0,0.0017,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,af77b2b33604491eae27b0ed2f9c85d2,python -m scripts.run_matching_eval
+end-to-end: bill,planted,test,measured,recall_strong,0.3158,0.2329,0.4065,152,0.0,1.91,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c-dirty,c4083b2d6c284276a13984f4b9fc287a,python -m scripts.run_e2e_eval
+end-to-end: bill,planted,test,measured,recall_possible,0.0132,0.0,0.0336,152,0.0,1.91,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c-dirty,c4083b2d6c284276a13984f4b9fc287a,python -m scripts.run_e2e_eval
+end-to-end: bill,planted,test,measured,recall_strong_possible,0.3289,0.243,0.4276,152,0.0,1.91,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c-dirty,c4083b2d6c284276a13984f4b9fc287a,python -m scripts.run_e2e_eval
+end-to-end: bill,planted,test,measured,recall_any,0.3289,0.243,0.4276,152,0.0,1.91,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c-dirty,c4083b2d6c284276a13984f4b9fc287a,python -m scripts.run_e2e_eval
+end-to-end: bill,planted,test,measured,false_alarms_per_100,0.0078,0.0,0.0198,258,0.0,1.91,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c-dirty,c4083b2d6c284276a13984f4b9fc287a,python -m scripts.run_e2e_eval
+end-to-end: bill,real,,pending: no real data,,,,,,,,,,python -m scripts.label_purchases && python -m scripts.run_e2e_eval --photos data/photos
+end-to-end: strip,planted,test,measured,recall_strong,0.2365,0.1729,0.3106,148,0.0,2.16,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c-dirty,4e40a8b748a445caaa838586b7685296,python -m scripts.run_e2e_eval
+end-to-end: strip,planted,test,measured,recall_possible,0.0405,0.0132,0.0769,148,0.0,2.16,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c-dirty,4e40a8b748a445caaa838586b7685296,python -m scripts.run_e2e_eval
+end-to-end: strip,planted,test,measured,recall_strong_possible,0.277,0.2095,0.3515,148,0.0,2.16,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c-dirty,4e40a8b748a445caaa838586b7685296,python -m scripts.run_e2e_eval
+end-to-end: strip,planted,test,measured,recall_any,0.277,0.2095,0.3515,148,0.0,2.16,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c-dirty,4e40a8b748a445caaa838586b7685296,python -m scripts.run_e2e_eval
+end-to-end: strip,planted,test,measured,false_alarms_per_100,0.0,0.0,0.0,265,0.0,2.16,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c-dirty,4e40a8b748a445caaa838586b7685296,python -m scripts.run_e2e_eval
+end-to-end: strip,real,,pending: no real data,,,,,,,,,,python -m scripts.label_purchases && python -m scripts.run_e2e_eval --photos data/photos
+end-to-end: all,planted,test,measured,recall_strong,0.2767,0.2222,0.3333,300,0.0,2.08,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c-dirty,a9fd8f1077e44818a504121898f45b21,python -m scripts.run_e2e_eval
+end-to-end: all,planted,test,measured,recall_possible,0.0267,0.0096,0.0476,300,0.0,2.08,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c-dirty,a9fd8f1077e44818a504121898f45b21,python -m scripts.run_e2e_eval
+end-to-end: all,planted,test,measured,recall_strong_possible,0.3033,0.2466,0.3624,300,0.0,2.08,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c-dirty,a9fd8f1077e44818a504121898f45b21,python -m scripts.run_e2e_eval
+end-to-end: all,planted,test,measured,recall_any,0.3033,0.2466,0.3624,300,0.0,2.08,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c-dirty,a9fd8f1077e44818a504121898f45b21,python -m scripts.run_e2e_eval
+end-to-end: all,planted,test,measured,false_alarms_per_100,0.0038,0.0,0.0098,523,0.0,2.08,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c-dirty,a9fd8f1077e44818a504121898f45b21,python -m scripts.run_e2e_eval
+end-to-end: all,real,,pending: no real data,,,,,,,,,,python -m scripts.label_purchases && python -m scripts.run_e2e_eval --photos data/photos
+freshness,real,all,measured,days_fetch_to_recheck_median,0.309,0.3089,0.309,9537,0.0,,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,285f9aac5cd64febbf4f2e5bf47ee22f,python -m scripts.run_matcher --direction alerts && python -m scripts.run_alert_evals
+freshness,real,all,measured,days_month_to_recheck_median,55.1808,55.1808,55.1808,308,0.0,,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,285f9aac5cd64febbf4f2e5bf47ee22f,python -m scripts.run_matcher --direction alerts && python -m scripts.run_alert_evals
+freshness,real,all,measured,rechecked,1.0,1.0,1.0,9537,0.0,,dc4f485a2fdfd47b92b74d3e77faa44d45f4db3c,285f9aac5cd64febbf4f2e5bf47ee22f,python -m scripts.run_matcher --direction alerts && python -m scripts.run_alert_evals
+photo-type,real,,pending 9b,,,,,,,,,,Phase 9b (photo-type classifier) is not built yet

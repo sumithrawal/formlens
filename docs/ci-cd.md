@@ -59,7 +59,8 @@ baseline: same inputs, so any change in the numbers comes from a change in code 
 **Tolerance: recall may drop by 0.05, false alarms may rise by 1.0 per 100 clean purchases.** Why:
 - Run to run on one machine the numbers are identical (checked: two runs, same JSON), so the
   tolerance is not for noise in the code.
-- It is for the runner and the dev box not being byte-identical: libjpeg, OpenCV and Tesseract
+- The first CI run (2026-12-26, run 51895910850) matched the dev box item for item too. The tolerance is
+  headroom for when the runner image updates and the two stop being byte-identical: libjpeg, OpenCV and Tesseract
   builds can turn one borderline character. On the end-to-end set one positive is 1/40 = 0.025 of
   recall and one false alarm is about 1.4 per 100 (70 clean purchases). 0.05 lets two borderline
   positives flip; 1.0 per 100 lets no false alarm be added on the end-to-end set and at most two on the

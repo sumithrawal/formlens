@@ -87,3 +87,27 @@ alerts-direction run exists, the row is pending.
 - `smoke_eval --write-baseline` keeps the `batchwatch` part of `reports/baseline.json`.
 - `build_planted_set` is split into `plan()` / `insert()` with a schema argument. With default arguments
   it plants the same rows as in Phase 10.
+
+## First full run (2026-12-26, commit dc4f485)
+
+Matrix: `reports/batchwatch_matrix.md`. End-to-end, 300 test-split alert groups (300 positives, 523 clean
+purchases, 616 images), Stage 2 off, ₹0, about 2 s per image:
+
+| input | recall strong+possible | false alarms /100 clean |
+|---|---|---|
+| bill | 0.329 [0.243–0.428] (n=152) | 0.78 [0.00–1.98] (n=258) |
+| strip | 0.277 [0.209–0.351] (n=148) | 0.00 [0.00–0.00] (n=265) |
+| all | 0.303 [0.247–0.362] (n=300) | 0.38 [0.00–0.98] (n=523) |
+
+Where the 209 missed positives went: Stage 0 rejected 189, no batch found 7, misread beyond the
+matcher 13, product mismatch 0. By condition: mild 0.82 (n=111), moderate 0.00 (n=121), harsh 0.00
+(n=68). Stage 0 rejected 389 of 616 images. With the blur check off, 24 of the 189 rejected positives
+would have had a batch within the matcher's reach, so the check costs at most 24/300 = 8 points of
+recall here. Whether to lower it is a question for real photos, not for drawn ones.
+
+Planted matching without images (Phase 10, reproduced exactly): 0.916 [0.907–0.925] (n=3,612),
+0.64 [0.45–0.84] false alarms per 100 (n=6,275).
+
+Freshness: one alerts-direction run so far (2026-12-26). That run re-checked every row 0.31 days after
+the files were fetched, and the November 2026 list 55 days after the month began. With one run the
+interval has no spread. It gets one value per month once the monthly timer runs.
