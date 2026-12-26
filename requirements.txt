@@ -3,3 +3,4 @@
 pytest
 mlflow
 matplotlib
+# PyTorch (photo-type classifier) is in requirements-torch.txt: a second pip command, CPU index.

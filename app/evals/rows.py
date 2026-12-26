@@ -19,6 +19,7 @@ ROW_ORDER = ["alert parsing", "purchase reading: bill", "purchase reading: strip
              "end-to-end: carton", "end-to-end: pdf_invoice", "end-to-end: all", "freshness: our delay",
              "freshness: regulator lag", "photo-type"]
 METRIC_LABELS = {
+    "macro_f1": ("macro F1", 1, 3), "asked_user": ("asked the user", 1, 3), "ece_after": ("ECE after T", 1, 3),
     "silently_missed": ("SILENTLY MISSED", 1, 3), "needs_retake": ("needs retake", 1, 3), "caught": ("caught", 1, 3),
     "pdf_batch_on_portal": ("PDF batch also on portal", 1, 3), "exp_parsed": ("expiry parsed", 1, 3),
     "batch_present": ("batch present", 1, 3),

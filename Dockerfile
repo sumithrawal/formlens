@@ -12,8 +12,11 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 
 # Dependencies first: this layer is reused until a requirements/constraints file changes.
-COPY requirements-api.txt constraints.txt ./
+COPY requirements-api.txt constraints.txt requirements-torch.txt ./
 RUN pip install --no-cache-dir -r requirements-api.txt -c constraints.txt
+# Photo-type classifier (app/routing/photo_type.py): CPU-only torch + torchvision, pinned, own index.
+# The model files are not in the image: mount them at /app/models/photo_type (PHOTO_TYPE_DIR).
+RUN pip install --no-cache-dir -r requirements-torch.txt
 
 # The app, plus the migrations and migrate script so deploy.sh can run them from this image.
 COPY app/ app/

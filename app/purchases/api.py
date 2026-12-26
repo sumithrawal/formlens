@@ -13,12 +13,14 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from app.db import get_conn
 from app.preprocess import BadImage
+from app.routing import photo_type
 
 from . import pipeline, store
 
 router = APIRouter(prefix="/purchases", tags=["purchases"])
 MAX_BYTES = 15 * 1024 * 1024
 Reader = Callable[[bytes, str], pipeline.PurchaseRead]
+PhotoRouter = Callable[[bytes, str], photo_type.Decision]
 
 
 @lru_cache(maxsize=1)
@@ -37,6 +39,11 @@ def get_reader() -> Reader:
     return _default_reader()
 
 
+def get_photo_router() -> PhotoRouter:
+    """Photo type in front of the readers (app/routing/photo_type.py): shadow mode until a champion exists."""
+    return photo_type.classify
+
+
 def _json(v: Any) -> Any:
     if isinstance(v, Decimal):
         return float(v)
@@ -53,7 +60,8 @@ def _out(row: dict[str, Any]) -> dict[str, Any]:
 
 @router.post("")
 async def create_purchase(file: UploadFile = File(...), input_type: str = Form(...),
-                          conn: psycopg.Connection = Depends(get_conn), reader: Reader = Depends(get_reader)):
+                          conn: psycopg.Connection = Depends(get_conn), reader: Reader = Depends(get_reader),
+                          route: PhotoRouter = Depends(get_photo_router)):
     if input_type not in pipeline.INPUT_TYPES:
         raise HTTPException(422, f"input_type must be one of {list(pipeline.INPUT_TYPES)}")
     data = await file.read()
@@ -61,14 +69,25 @@ async def create_purchase(file: UploadFile = File(...), input_type: str = Form(.
         raise HTTPException(400, "empty file")
     if len(data) > MAX_BYTES:
         raise HTTPException(413, "file over 15 MB")
+    decision = None
+    if input_type != "pdf_invoice":
+        decision = route(data, input_type)
+        if decision.status == "needs_user_label":
+            # A champion classifier is unsure, sees "other", or disagrees with the declared type: ask, store nothing.
+            return {"status": "needs_user_label", "photo_type": decision.as_dict(),
+                    "advice": "Tell us what this photo shows (bill, strip or carton) and upload it again."}
+        input_type = decision.input_type
     try:
         read = reader(data, input_type)
     except (BadImage, ValueError) as e:
         raise HTTPException(400, str(e)) from e
+    if decision is not None:
+        read.steps.insert(0, decision.step())       # stored in preprocess_steps: the shadow log
     if read.needs_retake:
         # Stage 0 could not read it: say so and why, store nothing (no row, no image), match nothing.
         return {"status": "needs_retake", "reason": read.needs_retake, "photo_sha256": read.photo_sha256,
-                "input_type": read.input_type, "steps": read.steps, "latency_ms": read.latency_ms}
+                "input_type": read.input_type, "steps": read.steps, "latency_ms": read.latency_ms,
+                "photo_type": decision.as_dict() if decision else None}
     ids = store.save(conn, read)
     # New purchases are matched against every alert at once; a failure here keeps the purchase
     # (already committed) and the next run picks it up (watermark).
@@ -81,7 +100,8 @@ async def create_purchase(file: UploadFile = File(...), input_type: str = Form(.
     return {"status": "read", "photo_sha256": read.photo_sha256, "input_type": read.input_type, "ids": ids,
             "steps": read.steps, "qr": read.qr, "redacted_lines": read.redacted_lines,
             "cost_inr": read.cost_inr, "latency_ms": read.latency_ms,
-            "purchases": [_out(store.get(conn, i)) for i in ids], "matching": matching}
+            "purchases": [_out(store.get(conn, i)) for i in ids], "matching": matching,
+            "photo_type": decision.as_dict() if decision else None}
 
 
 @router.get("/{purchase_id}")

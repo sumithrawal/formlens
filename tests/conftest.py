@@ -49,3 +49,13 @@ def conn(test_db_url):
     with psycopg.connect(test_db_url) as c:
         yield c
         c.rollback()
+
+
+@pytest.fixture(autouse=True)
+def _no_local_photo_type_model(tmp_path_factory, monkeypatch):
+    """Tests never pick up a model trained on this box (models/photo_type/): no classifier unless a test adds one."""
+    from app.routing import photo_type
+    monkeypatch.setattr(photo_type, "ROOT", tmp_path_factory.mktemp("no_photo_type"))
+    photo_type._cache.clear()
+    yield
+    photo_type._cache.clear()

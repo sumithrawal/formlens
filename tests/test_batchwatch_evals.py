@@ -164,7 +164,9 @@ def test_matrix_shows_pending_cells_with_their_command():
     assert real and all(c["status"] == "pending: no real data" and "run_purchase_eval" in c["command"] for c in real)
     gen = [c for c in cells if c["data_tag"] == "generated"]
     assert gen and all(c["status"].startswith("skipped") for c in gen)
-    assert any(c["row"] == "photo-type" and c["status"] == "pending 9b" for c in cells)
+    pt_cells = {c["data_tag"]: c for c in cells if c["row"] == "photo-type"}
+    assert set(pt_cells) == {"real", "synthetic", "generated"}
+    assert pt_cells["real"]["status"].startswith("pending") and "--tag real" in pt_cells["real"]["command"]
     assert "pending: no real data" in bem.bw_markdown(cells)
 
 

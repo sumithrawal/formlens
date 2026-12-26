@@ -93,3 +93,13 @@ a person. Design and source research: `docs/alerts.md`.
   baseline `reports/baseline.json["batchwatch"]`, tolerance in `docs/ci-cd.md`. Drawn synthetic photos go to
   `data/photos_synthetic/drawn/`; image-model photos (tag generated) to `data/photos_synthetic/` with labels
   `data/labels/generated.jsonl`.
+- Photo type (Phase 9b, `docs/photo-type.md`): `app/routing/photo_type.py` sits in front of `POST /purchases` (not PDFs).
+  Shadow mode while only `models/photo_type/candidate/` exists: the declared type wins, the guess is logged in
+  `preprocess_steps` + the response. With `champion/`: "other", low confidence or a contradicted declared type ->
+  `status: needs_user_label`, nothing stored. Train/eval `python -m scripts.train_photo_type --tag synthetic|generated|real`
+  (A CLIP zero-shot, B CLIP + logistic regression, C MobileNetV3-small; split 60/20/20 by group; T + threshold on
+  validation; MLflow `batchwatch-photo-type`, registry `photo-type` alias candidate only). Champion needs a real-photo
+  run that meets the rule written in the doc; never promote on synthetic/generated. Torch: `requirements-torch.txt`
+  (CPU index, pinned). Tests use `tests/fixtures/photo_type/tiny/` only.
+- Stage 0 rejection is never silent: `POST /purchases` returns `status: needs_retake` (blur score + advice) and stores
+  nothing. `GET /matches` lists strong + possible by default (weak needs `tier=weak`). Risk notes: `docs/risk-notes.md`.

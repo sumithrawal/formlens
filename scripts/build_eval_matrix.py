@@ -195,7 +195,12 @@ BW_EXPECTED = [  # (bw_row, data tag, command that fills it, why it may be empty
      "pending: no alerts-direction re-check yet"),
     ("freshness: regulator lag", "real", "python -m scripts.fetch_alerts && python -m scripts.load_alerts && "
      "python -m scripts.run_alert_evals", "pending: no alert list loaded"),
-    ("photo-type", "real", "Phase 9b (photo-type classifier) is not built yet", "pending 9b"),
+    ("photo-type", "real", "sort photos into data/photos/{bill,strip,carton,other}/ && "
+     "python -m scripts.train_photo_type --tag real",
+     "pending: no real photos in data/photos/{bill,strip,carton,other}/"),
+    ("photo-type", "synthetic", "python -m scripts.synth_photo_types && python -m scripts.train_photo_type", "pending"),
+    ("photo-type", "generated", "python -m scripts.train_photo_type --tag generated",
+     "skipped: no data/photos_synthetic/gemini/ yet"),
 ]
 
 
