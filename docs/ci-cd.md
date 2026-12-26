@@ -145,10 +145,13 @@ image, then up to 60 s of `curl http://127.0.0.1:8000/health`; on failure it pri
 exits 1. Roll back with `BATCHWATCH_TAG=<older sha> scripts/deploy.sh` (images before v1.0.0 are under `ghcr.io/sumithrawal/formlens`). The API listens on
 127.0.0.1:8000 only; Caddy, code-server and cron are unchanged.
 
-One-time setup on the box (not done yet; do it after the first image exists on ghcr.io):
+One-time setup on the box (done 2026-12-26 for v1.0.0; step 3, the boot service, is not installed):
 
-1. The repo is private, so its package is too. Log Docker in with a token that can read packages:
-   `gh auth refresh -s read:packages`, then `gh auth token | docker login ghcr.io -u sumithrawal --password-stdin`.
+1. No login: `ghcr.io/sumithrawal/batchwatch` is public, so the box pulls it anonymously (checked 2026-12-26 after
+   `docker logout ghcr.io`: `docker pull ghcr.io/sumithrawal/batchwatch:1.0.0` works). A saved login that has gone
+   stale is worse than none: ghcr then answers "denied", even for a public image. That is why the first deploy of
+   v1.0.0 failed. If the package is ever made private again, save a classic token that has only `read:packages`
+   with `docker login ghcr.io -u sumithrawal`. Don't use `gh auth token`: it expires within hours.
 2. Run it once by hand: `scripts/deploy.sh`.
 3. To run it at boot: `sudo cp deploy/formlens-deploy.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable formlens-deploy.service`.
 
@@ -156,7 +159,7 @@ One-time setup on the box (not done yet; do it after the first image exists on g
 
 The check names only show up in the list after CI has run once (on the PR).
 
-1. GitHub → the formlens repo → **Settings** → **Rules** → **Rulesets** → **New ruleset** →
+1. GitHub → the batchwatch repo (https://github.com/sumithrawal/batchwatch) → **Settings** → **Rules** → **Rulesets** → **New ruleset** →
    **New branch ruleset** (or the older **Branches → Add branch protection rule**).
 2. Name it `main`, set **Enforcement status: Active**, **Target branches → Add target → Include
    default branch**.

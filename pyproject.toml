@@ -5,6 +5,10 @@ version = "1.0.0"
 description = "Household medicine purchases checked against India's NSQ / spurious drug lists; a person confirms every match."
 requires-python = ">=3.12"
 
+[project.urls]
+Repository = "https://github.com/sumithrawal/batchwatch"
+Changelog = "https://github.com/sumithrawal/batchwatch/blob/main/CHANGELOG.md"
+
 # CI runs `ruff check .` with these rules.
 [tool.ruff]
 line-length = 130

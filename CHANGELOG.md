@@ -2,6 +2,13 @@
 
 Format: one entry per release, newest first. Numbers come from `reports/`; each has its data tag.
 
+## Unreleased
+
+- The GitHub repository is renamed from `sumithrawal/formlens` to `sumithrawal/batchwatch`, and every repository
+  URL in the README, docs, `pyproject.toml` and CLAUDE.md now uses the new name. GitHub redirects the old URLs.
+  The folder on the box stays `~/projects/formlens`.
+- The image `ghcr.io/sumithrawal/batchwatch` is public, so `scripts/deploy.sh` pulls it without a `docker login`.
+
 ## v1.0.0 (2026-12-26): BatchWatch
 
 First release under the name BatchWatch. The repository and Python package (`app/`) keep their names. The
