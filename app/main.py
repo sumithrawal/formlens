@@ -1,7 +1,8 @@
-"""BatchWatch API: /purchases, /matches, /health; the FormLens cascade review API /documents (app/review.py).
+"""BatchWatch API: POST /purchases, GET /purchases/{id}, /matches (review queue and decisions), GET /health.
 
-The original FormLens form flow (POST /templates/scan, /templates/{id}/decision, /forms/{id}/submissions)
-was removed in v1.1.0: BatchWatch never used it (CHANGELOG.md).
+Removed in v1.1.0 (BatchWatch never used them; CHANGELOG.md): the original FormLens form flow
+(/templates/scan, /templates/{id}/decision, /forms/{id}/submissions) and the cascade review API (/documents).
+The FormLens cascade itself stays: BatchWatch reads purchases with it, and the FUNSD benchmark measures it.
 """
 from __future__ import annotations
 
@@ -9,12 +10,10 @@ from fastapi import FastAPI
 
 from .matching.api import router as matches_router
 from .purchases.api import router as purchases_router
-from .review import router as review_router
 
-app = FastAPI(title="FormLens", version="0.1.0")
-app.include_router(review_router)   # cascade: /documents (app/review.py)
-app.include_router(purchases_router)   # BatchWatch: /purchases (app/purchases/api.py)
-app.include_router(matches_router)   # BatchWatch: /matches (app/matching/api.py)
+app = FastAPI(title="BatchWatch", version="1.0.0")
+app.include_router(purchases_router)   # /purchases (app/purchases/api.py)
+app.include_router(matches_router)     # /matches (app/matching/api.py)
 
 
 @app.get("/health")

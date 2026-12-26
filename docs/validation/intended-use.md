@@ -1,11 +1,15 @@
 # Intended use
 
-> This page covers the FormLens engine (R1-R15). BatchWatch, the application built on it, has its own intended
+> This page covers the FormLens engine (R1-R2, R6-R14, R29-R30). BatchWatch, the application built on it, has its own intended
 > use: [docs/intended-use.md](../intended-use.md).
 
 > Validation-style documentation, not a GAMP 5 / Part 11 compliance claim.
 
 ## What FormLens is for
+
+> Since v1.1.0 the engine has no API of its own: it runs inside BatchWatch (reading purchases) and in the FUNSD
+> benchmark scripts. The `/documents` review API and the form flow were removed; this page describes the engine
+> as the benchmark measures it.
 
 FormLens turns scanned paper forms into typed field values. It decides, field by field, whether a
 value can be accepted without a person, and sends everything else to a person to check. Every
@@ -16,11 +20,9 @@ reading and every human decision is recorded.
 - **Output:** per field, either a **final** value (accepted by a machine stage whose calibrated
   confidence reached the threshold, or set by a named person), or **needs review**, with the reason.
 - **Users:**
-  - an operator who submits scans;
-  - a reviewer who confirms or corrects open fields;
-  - an engineer who runs the evals and changes thresholds;
-  - (until v1.1.0) an AI agent using the `/documents` API. That skill is replaced by BatchWatch's
-    `skills/match-review/SKILL.md`, which reviews `/matches` (R15).
+  - an engineer who runs the benchmark and changes thresholds;
+  - BatchWatch, which reads purchases with the cascade. Its reviewers and its agent skill
+    (`skills/match-review/SKILL.md`, R15) work on matches, not on fields (`docs/reviewer-guide.md`).
 
 ## Conditions of use
 

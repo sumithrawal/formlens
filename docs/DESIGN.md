@@ -327,8 +327,9 @@ threshold.
   made from a single run near 0.95 is not reliable. When the floor becomes a hard gate, require a
   margin above it, or several runs.
 - **Review API (`/documents`):** the first non-eval runner. Final means machine-accepted or
-  reviewed by a named person. Anything else is a suggestion with a reason.
-- **Validation pack:** requirements R1–R15 in YAML, with traceability generated from a pytest
+  reviewed by a named person. Anything else is a suggestion with a reason. (Removed in v1.1.0: BatchWatch
+  reviews matches through `/matches` instead, `docs/reviewer-guide.md`.)
+- **Validation pack:** requirements R1–R15 in YAML (re-numbered for BatchWatch in v1.1.0: the engine is now R1–R2, R6–R14, R29–R30), with traceability generated from a pytest
   junit file. CI fails if a requirement names a missing or failing test. R2 (the floor) is
   recorded as not met.
 

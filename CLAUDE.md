@@ -58,8 +58,8 @@ Cost-aware extraction cascade (branch `cascade`): read the design before changin
   `python -m scripts.build_eval_matrix` (reads MLflow only). UI: `scripts/mlflow_ui.sh` -> code-server `/proxy/5000/`.
 - Consistency: `python -m scripts.run_consistency --plan` first; the live run is paid, refuses above `--max-inr`
   (₹30), and writes to `data/cache/consistency/<run>/`, never the eval cache.
-- Cascade API `app/review.py` (`/documents`): a below-threshold value is only `suggested_value`; final needs
-  machine acceptance or a named reviewer. BatchWatch agent skill: `skills/match-review/` (reviews `/matches`; + 5-case eval, R15).
+- The cascade review API (`app/review.py`, `/documents`) was removed in v1.1.0; the API serves only BatchWatch
+  routes (`app/main.py`, title BatchWatch). BatchWatch agent skill: `skills/match-review/` (reviews `/matches`; + 5-case eval, R15).
 - Validation pack `docs/validation/` (validation-style, not a GAMP 5 / Part 11 claim): edit
   `requirements.yaml`, then `python -m scripts.build_validation_docs --junit <junit.xml>`; a requirement must
   name existing passing tests. Phase tags `phase-N` feed the change log.

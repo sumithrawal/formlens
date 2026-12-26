@@ -114,7 +114,7 @@ a vision model, then a person. On FUNSD:
 - Tesseract alone reads 31.4% of fields correctly.
 
 Details: [docs/DESIGN.md](docs/DESIGN.md), [reports/eval_matrix.md](reports/eval_matrix.md), and
-[docs/validation/](docs/validation/README.md) (28 requirements, R1–R15 the engine and R16–R28 BatchWatch). For
+[docs/validation/](docs/validation/README.md) (30 requirements: R1–R2, R6–R14 and R29–R30 the engine; R3–R5 and R15–R28 BatchWatch). For
 purchases, Stage 2 is off and confidences are uncalibrated, so nothing on a purchase is machine-accepted: every
 match goes to a person.
 
@@ -141,11 +141,17 @@ python -m scripts.fetch_alerts && python -m scripts.load_alerts   # polite, cach
 python -m scripts.run_matcher --direction alerts                  # re-check past purchases against new rows
 ```
 
-API:
+API (BatchWatch 1.0.0; these are its only routes):
+- `GET /health`.
 - `POST /purchases` (a file plus `input_type`: bill | strip | carton | pdf_invoice) returns `read`, `needs_retake`
-  or, once a photo-type champion exists, `needs_user_label`.
+  or, once a photo-type champion exists, `needs_user_label`. `GET /purchases/{id}` returns one purchase.
 - `GET /matches` returns the review queue (strong + possible; `tier=weak` adds weak).
-- `GET /matches/{id}` returns a match with its reasons; `POST /matches/{id}/decision` takes an actor and a reason.
+- `GET /matches/{id}` returns a match with both rows and its reasons; `GET /matches/{id}/crop` returns the stored,
+  redacted photo; `POST /matches/{id}/decision` takes an actor and a reason.
+
+Reviewing matches: [docs/reviewer-guide.md](docs/reviewer-guide.md) for people, and
+[skills/match-review/](skills/match-review/SKILL.md) for an AI agent (it never decides without a person's name and
+reason).
 
 Deploy on the box: `scripts/deploy.sh` pulls `ghcr.io/sumithrawal/batchwatch`, migrates, and checks health
 ([docs/ci-cd.md](docs/ci-cd.md)).
@@ -161,7 +167,7 @@ python -m scripts.build_eval_matrix --batchwatch                            # re
 python -m scripts.bw_gate                    # the CI gate, locally (synthetic list only)
 ```
 
-CI runs lint, tests (502, with Postgres, Tesseract and no network), and two replay gates: the FormLens smoke eval,
+CI runs lint, tests (475, with Postgres, Tesseract and no network), and two replay gates: the FormLens smoke eval,
 and the BatchWatch gate. The BatchWatch gate fails if recall drops more than 0.05, false alarms rise more than 1.0
 per 100, or silently missed rises more than 0.05.
 
