@@ -145,7 +145,7 @@ image, then up to 60 s of `curl http://127.0.0.1:8000/health`; on failure it pri
 exits 1. Roll back with `BATCHWATCH_TAG=<older sha> scripts/deploy.sh` (images before v1.0.0 are under `ghcr.io/sumithrawal/formlens`). The API listens on
 127.0.0.1:8000 only; Caddy, code-server and cron are unchanged.
 
-One-time setup on the box (done 2026-12-26 for v1.0.0; step 3, the boot service, is not installed):
+One-time setup on the box (done; v1.0.0 deployed 2026-12-26, and the boot service in step 3 is enabled):
 
 1. No login: `ghcr.io/sumithrawal/batchwatch` is public, so the box pulls it anonymously (checked 2026-12-26 after
    `docker logout ghcr.io`: `docker pull ghcr.io/sumithrawal/batchwatch:1.0.0` works). A saved login that has gone
